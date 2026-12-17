@@ -665,3 +665,35 @@ td:has(.tunnel-address) .detail-link {
     border-right: 0;
   }
 }
+
+.management input[hidden] {
+  display: none;
+}
+.catalog-file {
+  overflow-wrap: anywhere;
+  color: var(--sky);
+}
+.catalog-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.catalog-counts span {
+  padding: 12px 8px;
+  background: #579bff12;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  font-size: 13px;
+  text-align: center;
+}
+.catalog-counts b {
+  display: block;
+  font-size: 23px;
+  margin-bottom: 4px;
+}
+.catalog-counts span:first-child b {
+  color: var(--sky);
+}
+.management li {
+  overflow-wrap: anywhere;
+}

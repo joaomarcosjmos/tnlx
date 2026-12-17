@@ -1,11 +1,15 @@
 """Preview, validate and atomically apply Desktop changes to existing profiles."""
 
+import base64
 import csv
 import io
 import json
 import os
 import secrets
 import tempfile
+import zipfile
+import zlib
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
@@ -16,7 +20,7 @@ from tnlx import sessions, state
 from tnlx.constants import CSV_HEADER_LINE
 from tnlx.csv_io import default_local_overlay_path, validate_tunnel_row
 from tnlx.desktop_actions import observe, operate
-from tnlx.desktop_catalog import RequestError, key
+from tnlx.desktop_catalog import RequestError, key, read_catalog
 from tnlx.json_tunnels import parse_tunnels_json
 
 FIELDS = ("group", "service", "local_port", "remote_ip", "remote_port")
@@ -298,6 +302,7 @@ class Draft:
     affected: set
     changes: list
     alternative: int | None = None
+    added_ports: tuple[int, ...] = ()
 
     def commit(self, catalog, token):
         require(
@@ -316,6 +321,12 @@ class Draft:
                 any(key(r) in self.affected and r["state"] == "conflict" for r in rows), "stale"
             )
             require_available(catalog, self.alternative)
+        if self.added_ports:
+            for port in self.added_ports:
+                require(not sessions.port_busy(port), "conflict")
+            require(
+                read_catalog(catalog.profile, catalog.source).revision == self.revision, "stale"
+            )
         if self.before is not None:
             atomic(self.path.with_suffix(self.path.suffix + ".bak"), self.before)
         require(contents(self.path) == self.before, "stale")
@@ -332,6 +343,149 @@ def csv_path(catalog, scope):
 def document(catalog, scope):
     body = contents(csv_path(catalog, scope))
     return body.decode("utf-8-sig") if body is not None else CSV_HEADER_LINE
+
+
+def update_bytes(content):
+    """Read only one data file in memory. Never unpack paths or run archive contents."""
+    require(isinstance(content, str) and len(content) <= 699052, "catalog_size")
+    try:
+        data = base64.b64decode(content, validate=True)
+        require(0 < len(data) <= MAX // 2, "catalog_size")
+        if not data.startswith(b"PK\x03\x04"):
+            return data
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            require(len(archive.infolist()) <= 32, "catalog_file")
+            choices = []
+            for item in archive.infolist():
+                parts = item.filename.replace("\\", "/").split("/")
+                require(parts[0] and ".." not in parts, "catalog_file")
+                name = parts[-1].casefold()
+                if "__MACOSX" in parts or name.startswith("._"):
+                    continue
+                if name.endswith(".csv") or (
+                    name.endswith(".txt")
+                    and not any(mark in name for mark in ("leia-me", "readme", "ler-primeiro"))
+                ):
+                    choices.append(item)
+            require(len(choices) == 1, "catalog_file")
+            item = choices[0]
+            require(
+                item.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+                and not item.flag_bits & 1,
+                "catalog_file",
+            )
+            require(item.file_size <= MAX // 2, "catalog_size")
+            with archive.open(item) as stream:
+                return stream.read(MAX // 2 + 1)
+    except (ValueError, EOFError, RuntimeError, zipfile.BadZipFile, zlib.error, OSError):
+        raise RequestError("catalog_file") from None
+
+
+def merge_preview(catalog, payload):
+    """Append safe additions to the personal layer, keeping its original bytes."""
+    data = update_bytes(payload["content"])
+    require(len(data) <= MAX // 2, "catalog_size")
+    try:
+        lines = data.decode("utf-8-sig").splitlines()
+    except UnicodeError:
+        raise RequestError("catalog_file") from None
+    path = csv_path(catalog, "local")
+    before = contents(path)
+    body = before if before is not None else CSV_HEADER_LINE.encode()
+    parse(body)
+    require(read_catalog(catalog.profile, catalog.source).revision == catalog.revision, "stale")
+
+    def normalized(values):
+        group, service, port, host, remote = values
+        return group.casefold(), service.casefold(), int(port), host.casefold(), int(remote)
+
+    def endpoint(row):
+        return row[0], row[3], row[4]
+
+    current = {}
+    ports = set()
+    destinations = set()
+    for item in catalog.rows:
+        require(not item["invalid"], "invalid_row")
+        entry = normalized([item[k] for k in FIELDS])
+        current[entry[:2]] = entry
+        ports.add(entry[2])
+        destinations.add(endpoint(entry))
+
+    incoming = {}
+    existing = 0
+    for line in lines:
+        if line.lstrip().startswith("#") or not line.strip("; \t"):
+            continue
+        try:
+            values = next(csv.reader([line], delimiter=";", strict=True))
+        except csv.Error:
+            raise RequestError("invalid_row") from None
+        if tuple(x.strip().lower() for x in values) in (PT, FIELDS):
+            continue
+        require(len(values) == 5 and all(len(x) <= 255 for x in values), "invalid_row")
+        fields = validate(values)
+        entry = normalized(fields)
+        if entry in incoming:
+            existing += 1
+        else:
+            incoming[entry] = fields
+    require(incoming, "catalog_file")
+    require(len(incoming) + existing <= 1000, "catalog_size")
+    names = Counter(r[:2] for r in incoming)
+    bindings = Counter(r[2] for r in incoming)
+    targets = Counter(map(endpoint, incoming))
+    changes, conflicts, added = [], [], []
+    for row, fields in incoming.items():
+        name, port = row[:2], row[2]
+        label = " / ".join(fields[:2])
+        if current.get(name) == row:
+            existing += 1
+            continue
+        if name in current:
+            reason = "configuração existente diferente"
+        elif names[name] > 1:
+            reason = "definições diferentes no ficheiro"
+        elif port in ports or bindings[port] > 1:
+            reason = f"porta {port} repetida"
+        elif endpoint(row) in destinations or targets[endpoint(row)] > 1:
+            reason = "destino repetido neste ambiente"
+        elif sessions.port_busy(port):
+            reason = f"porta {port} ocupada"
+        else:
+            added.append(fields)
+            changes.append(f"{label} · porta {port} · {fields[3]}:{fields[4]}")
+            continue
+        conflicts.append(f"{label} · {reason}")
+
+    preview = dict(
+        file=path.name,
+        token=None,
+        changes=changes,
+        conflicts=conflicts,
+        existing=existing,
+        preserved=len(catalog.rows),
+    )
+    if not added:
+        return None, preview
+    ending = "\r\n" if b"\r\n" in body else "\n"
+    if body and not body.endswith((b"\r", b"\n")):
+        body += ending.encode()
+    after = body + "".join(line_for(row, ending) for row in added).encode()
+    require(len(after) <= MAX, "limit")
+    parse(after)
+    draft = Draft(
+        path,
+        before,
+        after,
+        secrets.token_hex(16),
+        catalog.revision,
+        {row[:2] for row in added},
+        changes,
+        added_ports=tuple(int(row[2]) for row in added),
+    )
+    preview["token"] = draft.token
+    return draft, preview
 
 
 def prepare(catalog, req):

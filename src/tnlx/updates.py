@@ -63,7 +63,7 @@ def store(path, content):
         name.unlink(missing_ok=True)
 
 
-def select(cache, fetch, current="1.3.0"):
+def select(cache, fetch, current="1.3.1"):
     """Read immutable versions newest first. Only activate a fully verified pair."""
     chosen = None
     try:

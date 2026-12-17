@@ -12,7 +12,15 @@ from tnlx.app_config import resolve_ssh_host
 from tnlx.constants import DATA_DIR
 from tnlx.desktop_actions import diagnose, instance_id, observe, open_tunnel, operate
 from tnlx.desktop_catalog import RequestError, key, read_catalog
-from tnlx.desktop_management import Reconnect, apex, document, initialize, prepare, settings
+from tnlx.desktop_management import (
+    Reconnect,
+    apex,
+    document,
+    initialize,
+    merge_preview,
+    prepare,
+    settings,
+)
 
 LIMIT = 1024 * 1024
 
@@ -161,6 +169,9 @@ class Session:
             )
         if op == "prepare":
             self.draft = None
+            if req["kind"] == "merge":
+                self.draft, preview = merge_preview(catalog, req["payload"])
+                return preview
             draft = prepare(catalog, req)
             self.draft = draft
             return dict(token=draft.token, file=draft.path.name, changes=draft.changes)

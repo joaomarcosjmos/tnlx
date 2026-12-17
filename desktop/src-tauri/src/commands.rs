@@ -36,7 +36,7 @@ async fn prepare(
 ) -> Result<Value, &'static str> {
     if !matches!(
         kind.as_str(),
-        "add" | "edit" | "remove" | "restore" | "import" | "pull" | "settings" | "document"
+        "add" | "edit" | "remove" | "restore" | "import" | "pull" | "settings" | "document" | "merge"
     ) || !payload.is_object()
     {
         return Err("invalid");

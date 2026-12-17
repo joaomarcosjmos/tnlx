@@ -879,11 +879,19 @@ it("offers format selection for a stopped service and never opens or connects it
 it("offers detected aliases and opt-in agent use for review", async () => {
   render(<App />);
   await screen.findByText("Cache");
-  mock.mockResolvedValueOnce({ ok: true, ssh_host: "", jump_hosts: {},
-    aliases: ["lab"], ssh_agent: false, agent_status: "ready" });
+  mock.mockResolvedValueOnce({
+    ok: true,
+    ssh_host: "",
+    jump_hosts: {},
+    aliases: ["lab"],
+    ssh_agent: false,
+    agent_status: "ready",
+  });
   fireEvent.keyDown(window, { ctrlKey: true, key: "," });
   fireEvent.click(await screen.findByText("Usar lab"));
-  expect((screen.getByLabelText("Servidor SSH") as HTMLInputElement).value).toBe("lab");
+  expect(
+    (screen.getByLabelText("Servidor SSH") as HTMLInputElement).value,
+  ).toBe("lab");
   fireEvent.click(screen.getByLabelText("Usar agente SSH"));
   mock.mockResolvedValueOnce({ ok: true, changes: ["Agente SSH"], token: "t" });
   fireEvent.click(screen.getByText("Rever alterações"));
@@ -891,3 +899,46 @@ it("offers detected aliases and opt-in agent use for review", async () => {
     payload: { ssh_host: "lab", ssh_agent: true },
   });
 });
+
+it.each([true, false])(
+  "reviews a catalogue file and only commits additions (%s)",
+  async (fresh) => {
+    render(<App />);
+    await screen.findByText("Cache");
+    fireEvent.click(screen.getByLabelText("Gestão"));
+    const file = new File(["LAB;api;8080;api.test;80"], "demo.csv");
+    mock.mockResolvedValueOnce({
+      ok: true,
+      file: "demo.local.csv",
+      token: fresh ? "one" : null,
+      changes: fresh ? ["Adicionar LAB / api"] : [],
+      preserved: 3,
+      existing: 1,
+      conflicts: ["LAB / other · porta ocupada"],
+    });
+    fireEvent.change(screen.getByLabelText("Ficheiro de atualização"), {
+      target: { files: [file] },
+    });
+    await screen.findByText("LAB / other · porta ocupada");
+    expect(mock.mock.calls.at(-1)).toMatchObject([
+      "prepare",
+      {
+        kind: "merge",
+        revision: "r",
+        payload: { content: expect.any(String) },
+      },
+    ]);
+    expect(mock.mock.calls.some(([k]) => k === "commit")).toBe(false);
+    if (!fresh) {
+      expect(screen.queryByText("Aplicar atualização")).toBeNull();
+      return;
+    }
+    mock.mockResolvedValueOnce(snapshot);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Aplicar atualização" }),
+    );
+    await waitFor(() =>
+      expect(mock).toHaveBeenCalledWith("commit", { token: "one" }),
+    );
+  },
+);

@@ -85,6 +85,8 @@ export const messages: Record<string, string> = {
     "A sessão local não é válida. Abre o TN-LX pelo lançador e usa o separador que ele abrir. Evita endereços antigos ou copiados.",
   write:
     "Não foi possível guardar. Confirme o nome e as permissões do ficheiro.",
+  catalog_file: "Escolhe um CSV ou TXT em UTF-8, ou um ZIP com um único catálogo. O ficheiro deve conter túneis válidos.",
+  catalog_size: "Escolhe um ficheiro até 512 KiB com 1 a 1000 túneis.",
   duplicate: "O grupo e o serviço já existem neste ficheiro.",
   invalid_row:
     "Verifique os cinco campos de cada túnel e as portas entre 1 e 65535.",

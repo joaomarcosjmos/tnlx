@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { version as appVersion } from "../package.json";
 import { localRequest } from "./local";
 import { InlineGuide, example } from "./Help";
@@ -17,6 +17,7 @@ import {
   FileText,
   FolderOpen,
   FileClock,
+  FilePlus2,
 } from "lucide-react";
 
 const menu = [
@@ -37,11 +38,32 @@ export type Task = {
   portFix?: boolean;
   group?: string;
 };
-type Preview = { file: string; token: string; changes: string[] };
+type Preview = {
+  file: string;
+  token: string | null;
+  changes: string[];
+  conflicts?: string[];
+  existing?: number;
+  preserved?: number;
+};
+
+function readUpdate(file: File): Promise<string> {
+  if (!file.size || file.size > 512 * 1024)
+    return Promise.reject("catalog_size");
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = reader.onabort = () => reject("catalog_file");
+    reader.readAsDataURL(file);
+  });
+}
 const agentAdvice = {
-  ready: "O agente tem chaves carregadas. Ativa esta opção se já o usas no terminal.",
-  empty: "O agente está ativo, mas sem chaves. Desbloqueia a chave no teu gestor SSH.",
-  offline: "O agente predefinido está indisponível. Confirma se está em execução.",
+  ready:
+    "O agente tem chaves carregadas. Ativa esta opção se já o usas no terminal.",
+  empty:
+    "O agente está ativo, mas sem chaves. Desbloqueia a chave no teu gestor SSH.",
+  offline:
+    "O agente predefinido está indisponível. Confirma se está em execução.",
   missing: "Não encontrei o ssh-add para verificar o agente.",
   unknown: "Não foi possível verificar o agente predefinido.",
 };
@@ -83,6 +105,8 @@ export function Management({
 }: Props) {
   const [mode, setMode] = useState(task.mode);
   const [preview, setPreview] = useState<Preview>();
+  const picker = useRef<HTMLInputElement>(null);
+  const [updateName, setUpdateName] = useState("");
   const [error, setError] = useState("");
   const [release, setRelease] = useState<string | null>();
   const newer =
@@ -123,6 +147,16 @@ export function Management({
       try {
         await fn();
       } catch (e) {
+        if (preview?.conflicts) {
+          setPreview(undefined);
+          setUpdateName("");
+          setError(
+            e === "conflict"
+              ? "Uma porta ficou ocupada. Seleciona o ficheiro novamente para rever os conflitos."
+              : describe(e),
+          );
+          return;
+        }
         if (portFix && e === "conflict") {
           setPreview(undefined);
           setError(
@@ -264,7 +298,20 @@ export function Management({
       );
     });
   }
+  function reviewUpdate(file: File) {
+    perform(async () => {
+      const content = await readUpdate(file);
+      const proposal = await request<Preview>("prepare", {
+        revision,
+        kind: "merge",
+        payload: { content },
+      });
+      setUpdateName(file.name);
+      setPreview(proposal);
+    });
+  }
   function submit() {
+    if (preview && !preview.token) return;
     if (!preview && mode !== "initialize") {
       stage(mode);
       return;
@@ -276,15 +323,17 @@ export function Management({
       apply(next);
     });
   }
-  const title = preview
-    ? "Rever alterações"
-    : mode === "edit"
-      ? portFix
-        ? "Alterar porta local"
-        : "Editar túnel"
-      : mode === "initialize"
-        ? "Criar configuração"
-        : (menu.find((item) => item[0] === mode)?.[1] ?? "Gestão");
+  const title = preview?.conflicts
+    ? "Atualizar catálogo"
+    : preview
+      ? "Rever alterações"
+      : mode === "edit"
+        ? portFix
+          ? "Alterar porta local"
+          : "Editar túnel"
+        : mode === "initialize"
+          ? "Criar configuração"
+          : (menu.find((item) => item[0] === mode)?.[1] ?? "Gestão");
   const check = (key: string, label: string, initial = false) => (
     <label className="check">
       <input
@@ -307,15 +356,19 @@ export function Management({
         if (!busy) close();
       }}
       action={
-        mode === "menu"
-          ? undefined
-          : preview
-            ? "Confirmar alterações"
-            : mode === "initialize"
-              ? "Criar CSV"
-              : mode === "pull"
-                ? "Obter e rever"
-                : "Rever alterações"
+        preview?.conflicts
+          ? preview.token
+            ? "Aplicar atualização"
+            : undefined
+          : mode === "menu"
+            ? undefined
+            : preview
+              ? "Confirmar alterações"
+              : mode === "initialize"
+                ? "Criar CSV"
+                : mode === "pull"
+                  ? "Obter e rever"
+                  : "Rever alterações"
       }
       onAction={submit}
       disabled={
@@ -338,10 +391,46 @@ export function Management({
         {busy && <p role="status">A processar</p>}
         {preview ? (
           <>
-            <p>
-              <strong>{preview.file}</strong>. A versão anterior do ficheiro
-              fica guardada em .bak, se existir.
-            </p>
+            {preview.conflicts ? (
+              <>
+                <p className="catalog-file">{updateName}</p>
+                <div className="catalog-counts">
+                  <span>
+                    <b>{preview.changes.length}</b>Novos
+                  </span>
+                  <span>
+                    <b>{preview.existing}</b>Repetidos
+                  </span>
+                  <span>
+                    <b>{preview.conflicts.length}</b>Conflitos
+                  </span>
+                </div>
+                <p className="advice">
+                  {preview.preserved === 1
+                    ? "1 túnel atual preservado."
+                    : preview.preserved + " túneis atuais preservados."}{" "}
+                  {preview.changes.length
+                    ? "Só os novos serão adicionados a " + preview.file + "."
+                    : "Nenhum túnel novo para adicionar."}
+                </p>
+                {preview.conflicts.length > 0 && (
+                  <details className="advanced" open>
+                    <summary>Conflitos ignorados</summary>
+                    <ul>
+                      {preview.conflicts.map((item, i) => (
+                        <li key={i}>{item}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+                {preview.changes.length > 0 && <h3>Túneis a adicionar</h3>}
+              </>
+            ) : (
+              <p>
+                <strong>{preview.file}</strong>. A versão anterior do ficheiro
+                fica guardada em .bak, se existir.
+              </p>
+            )}
             <ul>
               {preview.changes.map((c, i) => (
                 <li key={i}>{c}</li>
@@ -403,7 +492,29 @@ export function Management({
                   {tool("pull")}
                 </section>
                 <h3>Atualização</h3>
+                <input
+                  ref={picker}
+                  type="file"
+                  hidden
+                  aria-label="Ficheiro de atualização"
+                  accept=".csv,.txt,.zip"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) reviewUpdate(file);
+                  }}
+                />
                 <section className="tools">
+                  <button
+                    disabled={busy || changed}
+                    onClick={() => picker.current?.click()}
+                  >
+                    <FilePlus2 />
+                    <span>
+                      Atualizar catálogo
+                      <small>Adicionar novos túneis de CSV, TXT ou ZIP</small>
+                    </span>
+                  </button>
                   <button disabled={busy} onClick={reload}>
                     <FileClock />
                     <span>
@@ -431,7 +542,8 @@ export function Management({
                   <p className="advice">
                     {localRequest
                       ? "Os pacotes portáteis para Windows e Mac procuram atualizações assinadas no GitHub ao abrir. Sem rede, usam a versão local."
-                      : "A consulta ao GitHub é manual."} O catálogo e as configurações ficam no computador.
+                      : "A consulta ao GitHub é manual."}{" "}
+                    O catálogo e as configurações ficam no computador.
                   </p>
                   <button
                     className="action"
@@ -685,25 +797,42 @@ export function Management({
                 {hosts.aliases?.length ? (
                   <section className="suggestions" aria-label="Perfis OpenSSH">
                     <span>Perfis OpenSSH</span>
-                    {hosts.aliases.length <= 3 ? hosts.aliases.map((alias) => (
-                      <button key={alias} className="action" type="button"
-                        onClick={() => patch("ssh_host", alias)}>Usar {alias}</button>
-                    )) : (
-                      <select aria-label="Escolher perfil OpenSSH" value=""
-                        onChange={(e) => patch("ssh_host", e.target.value)}>
-                        <option disabled value="">Escolher perfil</option>
-                        {hosts.aliases.map((alias) => <option key={alias}>{alias}</option>)}
+                    {hosts.aliases.length <= 3 ? (
+                      hosts.aliases.map((alias) => (
+                        <button
+                          key={alias}
+                          className="action"
+                          type="button"
+                          onClick={() => patch("ssh_host", alias)}
+                        >
+                          Usar {alias}
+                        </button>
+                      ))
+                    ) : (
+                      <select
+                        aria-label="Escolher perfil OpenSSH"
+                        value=""
+                        onChange={(e) => patch("ssh_host", e.target.value)}
+                      >
+                        <option disabled value="">
+                          Escolher perfil
+                        </option>
+                        {hosts.aliases.map((alias) => (
+                          <option key={alias}>{alias}</option>
+                        ))}
                       </select>
                     )}
                   </section>
-                ) : <section
-                  className="suggestions"
-                  aria-label="Exemplos de servidor"
-                >
-                  <span>Exemplos</span>
-                  <code>salto-lab</code>
-                  <code>ana@bastiao.exemplo.pt</code>
-                </section>}
+                ) : (
+                  <section
+                    className="suggestions"
+                    aria-label="Exemplos de servidor"
+                  >
+                    <span>Exemplos</span>
+                    <code>salto-lab</code>
+                    <code>ana@bastiao.exemplo.pt</code>
+                  </section>
+                )}
                 {hostError && (
                   <p role="alert">
                     Indica apenas o destino, sem o comando ssh, espaços ou
@@ -720,7 +849,8 @@ export function Management({
                 )}
                 {check("ssh_agent", "Usar agente SSH", hosts.ssh_agent)}
                 <p className="advice">
-                  {agentAdvice[hosts.agent_status ?? "unknown"]} A opção aplica-se a todos os grupos deste perfil.
+                  {agentAdvice[hosts.agent_status ?? "unknown"]} A opção
+                  aplica-se a todos os grupos deste perfil.
                 </p>
                 <label>
                   Chave SSH
