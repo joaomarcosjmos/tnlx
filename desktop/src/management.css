@@ -711,3 +711,9 @@ td:has(.tunnel-address) .detail-link {
 }
 .update-notice > svg { color: var(--sky); }
 .update-notice button.metal { color: white; }
+.private-sync { flex-shrink: 0; }
+.private-sync > div { min-width: 0; overflow-wrap: anywhere; }
+.private-sync p { margin: 4px 0; }
+.private-sync summary { cursor: pointer; color: var(--sky); }
+.private-sync ul { max-height: 150px; overflow: auto; padding-left: 20px; }
+.private-sync code { user-select: all; font-size: 12px; }

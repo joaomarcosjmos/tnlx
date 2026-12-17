@@ -6,7 +6,7 @@
 
 **Túneis SSH no teu computador, com uma interface local, uma CLI e ferramentas para assistentes de IA.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.3.2-2563eb?style=flat-square)](pyproject.toml)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.0-2563eb?style=flat-square)](pyproject.toml)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-0f766e?style=flat-square)](LICENSE)
 [![Mantido por João Silva](https://img.shields.io/badge/mantido_por-Jo%C3%A3o_Silva-172554?style=flat-square&logo=github)](https://github.com/joaomarcosjmos)
 [![MCP](https://img.shields.io/badge/MCP-17_ferramentas-6d28d9?style=flat-square)](#assistentes-e-mcp)
@@ -88,6 +88,14 @@ Os lançadores usam `%APPDATA%\tnlx` no Windows e `~/Library/Application Support
 Em **Gestão**, escolhe **Atualizar catálogo** e seleciona um CSV ou TXT em UTF-8, ou um ZIP com um único catálogo. Podes usar a lista completa ou apenas as linhas novas. O limite é de 512 KiB e 1000 túneis. O ficheiro é processado no computador.
 
 Revê os novos serviços, as entradas repetidas e os conflitos. **Aplicar atualização** acrescenta apenas os novos túneis à lista pessoal do CSV em uso. O CSV base, as preferências SSH e as ligações abertas ficam intactos. Se não houver novidades, fecha a prévia. Para corrigir uma porta ocupada ou um destino diferente, revê a entrada manualmente.
+
+### Catálogo privado sincronizado
+
+Na interface local da versão 1.4.0, abre **Gestão**, procura **Catálogo privado** e seleciona **Escolher pasta**. Escolhe a pasta local sincronizada pelo OneDrive que contém `catalogo.tnlx`. Confere a impressão digital SHA-256 com o responsável por outro canal antes de confirmar. A associação é específica do perfil e do CSV. O ficheiro é assinado, mas o seu conteúdo é legível. Mantém a pasta restrita a pessoas autorizadas.
+
+A lista de túneis verifica o ficheiro ao abrir e a cada minuto. **Ver alterações** apresenta os novos serviços e conflitos. **Adicionar** grava apenas os novos na camada local. Os conflitos ficam por resolver. **Verificar agora** volta a analisar a versão, por exemplo após libertar uma porta. **Desligar sincronização** conserva os túneis importados. Se a pasta não estiver disponível, continua a usar a lista local. A sincronização depende do cliente OneDrive e das permissões da organização. Se não existir pasta sincronizada, usa a importação manual de CSV.
+
+Para preparar uma versão no ambiente de desenvolvimento, usa `python -m tnlx.private_catalog lista.csv 1 pasta-de-saida`. Fornece pela entrada padrão uma chave Ed25519 privada de 32 bytes em base64 a partir de um cofre. Usa uma chave exclusiva por catálogo e aumenta o número inteiro a cada publicação. Guarda a chave fora da pasta sincronizada. Distribui apenas `catalogo.tnlx` pela pasta privada e confirma a impressão digital por outro canal. A assinatura protege a integridade e a origem. A aplicação recusa versões antigas ou reutilizadas com outro conteúdo.
 
 ## Assistentes e MCP
 

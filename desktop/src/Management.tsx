@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { version as appVersion } from "../package.json";
+import { PrivateCatalog } from "./PrivateCatalog";
 import { localRequest } from "./local";
 import { InlineGuide, example } from "./Help";
 import { Dialog } from "./TunnelActions";
@@ -491,6 +492,10 @@ export function Management({
                   {tool("import")}
                   {tool("pull")}
                 </section>
+                {localRequest && revision && (
+                  <PrivateCatalog settings revision={revision} busy={busy || changed}
+                    request={localRequest} apply={apply} exclusive={exclusive} />
+                )}
                 <h3>Atualização</h3>
                 <input
                   ref={picker}

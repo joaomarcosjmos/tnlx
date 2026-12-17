@@ -29,18 +29,21 @@ def test_signed_cache_offline_and_tampering(tmp_path, monkeypatch):
     for name in ("app_config.json", "tuneis.csv", "tuneis.local.csv"):
         (profile / name).write_bytes(b"personal")
     cache = tmp_path / "cache"
-    chosen = updates.select(cache, fetch)
+    def select(source):
+        return updates.select(cache, source, current="1.3.2")
+
+    chosen = select(fetch)
     assert chosen.read_bytes() == app
-    assert updates.select(cache, None) == chosen
+    assert select(None) == chosen
     release = manifest(b"1.3.1")
-    assert updates.select(cache, fetch) == chosen
+    assert select(fetch) == chosen
     release = manifest(b"1.5.0").replace(b"1.5.", b"1.6.")
-    assert updates.select(cache, fetch) == chosen
+    assert select(fetch) == chosen
     release, payload = manifest(b"1.5.0"), b"bad"
-    assert updates.select(cache, fetch) == chosen
-    assert updates.select(cache, lambda *_: b"bad") == chosen
+    assert select(fetch) == chosen
+    assert select(lambda *_: b"bad") == chosen
     chosen.write_bytes(b"modified")
-    assert updates.select(cache, None) is None
+    assert select(None) is None
     assert all(f.read_bytes() == b"personal" for f in profile.iterdir())
 
 
@@ -56,9 +59,9 @@ def test_notification_requires_verified_newer_release(tmp_path, monkeypatch):
     record = msg + b" " + key.sign(msg).hex().encode()
     def fetch(url, limit):
         return record if url.endswith(".sig") else data
-    assert updates.stage(tmp_path, lambda *_: b"bad") is None
-    assert updates.stage(tmp_path, fetch) == "1.3.10"
-    assert updates.stage(tmp_path, None) == "1.3.10"
+    assert updates.stage(tmp_path, lambda *_: b"bad", "1.3.2") is None
+    assert updates.stage(tmp_path, fetch, "1.3.2") == "1.3.10"
+    assert updates.stage(tmp_path, None, "1.3.2") == "1.3.10"
     assert updates.stage(tmp_path, None, "1.3.10") is None
     next(tmp_path.glob("*.pyz")).write_bytes(b"bad")
-    assert updates.stage(tmp_path, None) is None
+    assert updates.stage(tmp_path, None, "1.3.2") is None

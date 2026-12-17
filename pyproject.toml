@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tnlx"
-version = "1.3.2"
+version = "1.4.0"
 description = "SSH Tunnel Manager — GUI and CLI for managing SSH port-forwarding tunnels from a CSV config file"
 readme = "README.md"
 license = { text = "MIT" }
@@ -32,6 +32,7 @@ classifiers = [
 dependencies = [
     "customtkinter>=5.2.0",
     "psutil>=5.9",
+    "cryptography>=41",
 ]
 
 [project.optional-dependencies]

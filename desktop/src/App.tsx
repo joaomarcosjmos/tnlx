@@ -41,6 +41,7 @@ import { key, messages } from "./engine";
 import "./management.css";
 import { Help } from "./Help";
 import { Tour, useTour } from "./Tour";
+import { PrivateCatalog } from "./PrivateCatalog";
 import { UpdateNotice } from "./UpdateNotice";
 import { localRequest } from "./local";
 
@@ -421,6 +422,11 @@ function Workspace({ onExit }: { onExit: () => void }) {
           <UpdateNotice request={localRequest} onExit={onExit}
             busy={busy || !!panel || !!task}
             active={rows.filter(r => r.state === "up" || r.starting || r.reconnecting).length} />
+        )}
+        {localRequest && revision && !task && (
+          <PrivateCatalog revision={revision} busy={busy || !!panel} request={localRequest}
+            apply={next => { apply(next); setNotice("Catálogo atualizado. Configurações preservadas."); }}
+            exclusive={exclusive} />
         )}
         {error && (
           <div className="message" role="alert">

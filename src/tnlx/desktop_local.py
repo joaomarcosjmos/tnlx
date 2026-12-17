@@ -140,6 +140,7 @@ def cached_version():
 
 class LocalApp:
     def __init__(self, profile, files, *, assisted=False):
+        self.subscription = None
         self.update_version = None
         self.restart = False
         self.assisted = assisted
@@ -202,6 +203,26 @@ class LocalApp:
     def invoke(self, command, args):
         if not isinstance(args, dict):
             raise RequestError("invalid")
+        if command == "privateCatalog":
+            from tnlx.desktop_catalog import read_catalog
+            from tnlx.private_catalog import Subscription
+            if self.subscription is None:
+                self.subscription = Subscription(_user_data_dir() / "catalog-subscriptions")
+            if args.get("revision") != self.engine.revision:
+                raise RequestError("stale")
+            cat = read_catalog(self.engine.profile, self.engine.selected)
+            if args["revision"] != cat.revision:
+                raise RequestError("stale")
+            action = args["action"]
+            if action == "pick":
+                folder = choose("profile")
+                if not folder:
+                    raise RequestError("cancelled")
+                return dict(ok=True, **self.subscription.pick(cat, Path(folder)))
+            result = self.subscription.run(cat, action, args.get("token"))
+            if action == "apply":
+                result["snapshot"] = self.send("snapshot")
+            return dict(ok=True, **result)
         if command == "updateStatus":
             return dict(ok=True, version=self.update_version)
         if command == "restartUpdate":
