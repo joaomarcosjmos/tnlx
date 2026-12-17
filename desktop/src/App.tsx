@@ -41,6 +41,7 @@ import { key, messages } from "./engine";
 import "./management.css";
 import { Help } from "./Help";
 import { Tour, useTour } from "./Tour";
+import { UpdateNotice } from "./UpdateNotice";
 import { localRequest } from "./local";
 
 const cards = [
@@ -416,6 +417,11 @@ function Workspace({ onExit }: { onExit: () => void }) {
             )}
           </div>
         </header>
+        {localRequest && (
+          <UpdateNotice request={localRequest} onExit={onExit}
+            busy={busy || !!panel || !!task}
+            active={rows.filter(r => r.state === "up" || r.starting || r.reconnecting).length} />
+        )}
         {error && (
           <div className="message" role="alert">
             <p>{error}</p>

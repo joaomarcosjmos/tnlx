@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import queue
 import secrets
 import subprocess
@@ -126,8 +127,21 @@ def choose(kind):
         root.destroy()
 
 
+def portable_updates():
+    return (sys.platform in ("win32", "darwin")
+            and os.getenv("TNLX_UPDATES") not in ("original", "offline")
+            and str(getattr(__loader__, "archive", "")).endswith(".pyz"))
+
+
+def cached_version():
+    from tnlx import updates
+    return updates.stage(updates.cache_dir(), None) if portable_updates() else None
+
+
 class LocalApp:
     def __init__(self, profile, files, *, assisted=False):
+        self.update_version = None
+        self.restart = False
         self.assisted = assisted
         self.engine = Session(profile)
         self.files = files
@@ -146,7 +160,14 @@ class LocalApp:
     def __exit__(self, *args):
         self.server.server_close()
 
+    def watch_updates(self):
+        from tnlx import updates
+        while not self.done.wait(4 * 3600):
+            self.update_version = updates.stage(updates.cache_dir(), updates.download)
+
     def run(self):
+        if portable_updates():
+            threading.Thread(target=self.watch_updates, daemon=True).start()
         # Serialize SSH, file writes and Tk calls. Browser asset reads remain concurrent.
         listener = threading.Thread(target=self.server.serve_forever, args=(0.1,), daemon=True)
         listener.start()
@@ -168,6 +189,7 @@ class LocalApp:
                 deadline = time.monotonic() + 300
                 future.set_result(value)
         finally:
+            self.done.set()
             self.server.shutdown()
             listener.join()
 
@@ -180,6 +202,15 @@ class LocalApp:
     def invoke(self, command, args):
         if not isinstance(args, dict):
             raise RequestError("invalid")
+        if command == "updateStatus":
+            return dict(ok=True, version=self.update_version)
+        if command == "restartUpdate":
+            if (args.get("confirm") is not True or not self.update_version
+                    or args.get("version") != self.update_version
+                    or cached_version() != self.update_version):
+                return dict(ok=False, error="unavailable")
+            self.restart = True
+            return dict(ok=True)
         if command == "tour":
             # Browser storage is isolated by port. Keep this preference outside SSH profiles.
             if args.get("dismiss") is True and not TOUR_MARKER.exists():
@@ -335,7 +366,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, data, "application/json")
             self.wfile.flush()
         finally:
-            if body.get("command") == "shutdown" and result == {"ok": True}:
+            if body.get("command") in ("shutdown", "restartUpdate") and result == {"ok": True}:
                 app.done.set()
 
 
@@ -368,6 +399,9 @@ def main():
             print("Endereço privado desta sessão (não partilhar)", app.url, flush=True)
         with suppress(KeyboardInterrupt):
             app.run()
+    if app.restart:
+        # Keep the launcher environment and interpreter flags, including isolated mode.
+        raise SystemExit(subprocess.call([sys.executable, *sys.orig_argv[1:]]))
 
 
 if __name__ == "__main__":

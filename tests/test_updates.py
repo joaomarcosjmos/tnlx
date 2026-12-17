@@ -42,3 +42,23 @@ def test_signed_cache_offline_and_tampering(tmp_path, monkeypatch):
     chosen.write_bytes(b"modified")
     assert updates.select(cache, None) is None
     assert all(f.read_bytes() == b"personal" for f in profile.iterdir())
+
+
+def test_notification_requires_verified_newer_release(tmp_path, monkeypatch):
+    key = Ed25519PrivateKey.generate()
+    monkeypatch.setattr(updates, "PUBLIC", key.public_key().public_bytes_raw().hex())
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("__main__.py", "")
+        archive.writestr("ui/index.html", "test")
+    data = buf.getvalue()
+    msg = b"tnlx-v1 1.3.10 " + hashlib.sha256(data).hexdigest().encode()
+    record = msg + b" " + key.sign(msg).hex().encode()
+    def fetch(url, limit):
+        return record if url.endswith(".sig") else data
+    assert updates.stage(tmp_path, lambda *_: b"bad") is None
+    assert updates.stage(tmp_path, fetch) == "1.3.10"
+    assert updates.stage(tmp_path, None) == "1.3.10"
+    assert updates.stage(tmp_path, None, "1.3.10") is None
+    next(tmp_path.glob("*.pyz")).write_bytes(b"bad")
+    assert updates.stage(tmp_path, None) is None

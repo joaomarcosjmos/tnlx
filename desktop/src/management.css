@@ -697,3 +697,17 @@ td:has(.tunnel-address) .detail-link {
 .management li {
   overflow-wrap: anywhere;
 }
+
+.update-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 14px;
+}
+.update-notice > div {
+  flex: 1 1 280px;
+  line-height: 1.5;
+}
+.update-notice > svg { color: var(--sky); }
+.update-notice button.metal { color: white; }

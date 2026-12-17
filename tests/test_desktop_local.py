@@ -228,3 +228,14 @@ def test_response_does_not_hide_unrelated_write_failure():
     handler.wfile.write.side_effect = OSError("unexpected")
     with pytest.raises(OSError, match="unexpected"):
         handler.reply(200, b"{}", "application/json")
+
+
+def test_update_restart_requires_verified_version_and_confirmation(runner, monkeypatch):
+    runner.update_version = "1.4.0"
+    monkeypatch.setattr(local, "cached_version", lambda: "1.4.0")
+    assert runner.invoke("updateStatus", {})["version"] == "1.4.0"
+    assert not runner.invoke("restartUpdate", {"version": "1.4.0"})["ok"]
+    assert not runner.invoke("restartUpdate", {"version": "1.5.0", "confirm": True})["ok"]
+    monkeypatch.setattr(local, "cached_version", lambda: None)
+    assert not runner.invoke("restartUpdate", {"version": "1.4.0", "confirm": True})["ok"]
+    assert not runner.done.is_set()

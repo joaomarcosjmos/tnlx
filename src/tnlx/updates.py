@@ -63,7 +63,28 @@ def store(path, content):
         name.unlink(missing_ok=True)
 
 
-def select(cache, fetch, current="1.3.1"):
+VERSION = "1.3.2"
+
+
+def cache_dir():
+    root = (Path(os.environ["LOCALAPPDATA"]) if sys.platform == "win32" and os.getenv("LOCALAPPDATA")
+            else Path.home() / "Library" / "Application Support")
+    return root / "tnlx-programa" / "updates-v1"
+
+
+def stage(cache, fetch, current=VERSION):
+    path = select(cache, fetch, current)
+    if path:
+        try:
+            version, digest = verify(path.with_suffix(".sig").read_bytes())
+            if digest == path.stem and number(version) > number(current):
+                return version
+        except ERRORS:
+            pass
+    return None
+
+
+def select(cache, fetch, current=VERSION):
     """Read immutable versions newest first. Only activate a fully verified pair."""
     chosen = None
     try:
@@ -103,10 +124,8 @@ def launch(current):
 
     if sys.platform not in ("win32", "darwin") or os.getenv("TNLX_UPDATES") == "original":
         return
-    root = (Path(os.environ["LOCALAPPDATA"]) if sys.platform == "win32" and os.getenv("LOCALAPPDATA")
-            else Path.home() / "Library" / "Application Support")
     online = not sys.argv[1:2] or sys.argv[1] not in ("--mcp", "--mcp-config", "--mcp-check", "--help", "-h")
-    target = select(root / "tnlx-programa" / "updates-v1",
+    target = select(cache_dir(),
                     download if online and os.getenv("TNLX_UPDATES") != "offline" else None, current)
     if target:
         sys.argv.insert(1, "--verified-release")

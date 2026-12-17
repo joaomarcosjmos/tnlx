@@ -6,7 +6,7 @@
 
 **Túneis SSH no teu computador, com uma interface local, uma CLI e ferramentas para assistentes de IA.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.3.1-2563eb?style=flat-square)](pyproject.toml)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.3.2-2563eb?style=flat-square)](pyproject.toml)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-0f766e?style=flat-square)](LICENSE)
 [![Mantido por João Silva](https://img.shields.io/badge/mantido_por-Jo%C3%A3o_Silva-172554?style=flat-square&logo=github)](https://github.com/joaomarcosjmos)
 [![MCP](https://img.shields.io/badge/MCP-17_ferramentas-6d28d9?style=flat-square)](#assistentes-e-mcp)
@@ -213,6 +213,8 @@ A interface e o MCP podem correr em processos diferentes. O [gestor de sessões]
 ## Atualizações
 
 Ao abrir um pacote portátil para Windows ou Mac, o [atualizador](src/tnlx/updates.py) procura uma versão mais recente no GitHub. Verifica a assinatura Ed25519 do manifesto e o SHA-256 do programa antes de o ativar. A consulta de atualização não envia o catálogo. A atualização cobre a interface e o motor Python.
+
+A partir da versão 1.3.2, a sessão portátil também procura atualizações a cada quatro horas. Quando uma versão assinada estiver pronta, escolhe **Atualizar agora** e confirma o reinício ou escolhe **Mais tarde** para continuar a trabalhar. O aviso indica os túneis ativos do catálogo. O reinício abre uma nova sessão no navegador. Se preferires adiar, o lançador aplica a atualização na próxima abertura. O catálogo privado continua a ser atualizado separadamente em **Gestão**.
 
 | Situação | Como proceder |
 | --- | --- |

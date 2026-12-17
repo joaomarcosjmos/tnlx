@@ -10,7 +10,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
-MODULES = ["__init__", "apex_lint", "apex_report", "app_config", "cli", "constants", "csv_io", "desktop_actions", "desktop_bridge", "desktop_catalog", "desktop_local", "desktop_management", "doctor", "json_tunnels", "mcp_launcher", "mcp_config", "mcp_server", "state", "sessions", "ssh_auth", "tunnel"]
+MODULES = ["__init__", "apex_lint", "apex_report", "app_config", "cli", "constants", "csv_io", "desktop_actions", "desktop_bridge", "desktop_catalog", "desktop_local", "desktop_management", "doctor", "json_tunnels", "mcp_launcher", "mcp_config", "mcp_server", "state", "updates", "sessions", "ssh_auth", "tunnel"]
 
 BOOTSTRAP = """import sys
 if sys.version_info < (3,10):
