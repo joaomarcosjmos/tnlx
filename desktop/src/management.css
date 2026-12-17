@@ -717,3 +717,31 @@ td:has(.tunnel-address) .detail-link {
 .private-sync summary { cursor: pointer; color: var(--sky); }
 .private-sync ul { max-height: 150px; overflow: auto; padding-left: 20px; }
 .private-sync code { user-select: all; font-size: 12px; }
+
+.private-discovery {
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.discovery-heading, .discovery-option {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.discovery-heading strong { flex: 1; }
+.discovery-heading svg, .private-discovery summary { color: var(--sky); }
+.discovery-option {
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--edge);
+}
+.discovery-option > div { flex: 1 1 300px; min-width: 0; }
+.discovery-option code {
+  color: var(--muted);
+  font-size: 12px;
+  user-select: all;
+}
+.private-discovery summary { cursor: pointer; }
+.private-discovery ul { max-height: 148px; overflow: auto; padding-left: 20px; }
+.private-discovery button.metal { color: white; }

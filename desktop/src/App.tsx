@@ -426,7 +426,7 @@ function Workspace({ onExit }: { onExit: () => void }) {
             busy={busy || !!panel || !!task}
             active={rows.filter(r => r.state === "up" || r.starting || r.reconnecting).length} />
         )}
-        {localRequest && revision && !task && (
+        {localRequest && (revision || (!catalog && error === messages.missing)) && !task && (
           <PrivateCatalog revision={revision} busy={busy || !!panel} request={localRequest}
             apply={next => { apply(next); setNotice("Catálogo atualizado. Configurações preservadas."); }}
             exclusive={exclusive} />

@@ -7,6 +7,15 @@ type Reply = {
   error?: string;
   connected?: boolean;
   candidate?: boolean;
+  offers?: Array<{
+    label: string;
+    token: string;
+    version: number;
+    fingerprint: string;
+    changes: string[];
+    existing: number;
+    conflicts: string[];
+  }>;
   fingerprint?: string;
   version?: number;
   token?: string;
@@ -42,11 +51,22 @@ export function PrivateCatalog({
 }: Props) {
   const [view, setView] = useState<Reply>();
   const [error, setError] = useState("");
-  const [later, setLater] = useState("");
+  const [later, setLater] = useState(
+    () => sessionStorage.getItem("tnlx-catalog-later") ?? ""
+  );
   const sequence = useRef(0);
   const working = useRef(false);
-  const marker = revision + ":" + view?.version + ":" + error;
-  async function send(action: string) {
+  const marker = JSON.stringify([
+    revision,
+    view?.version,
+    error,
+    view?.offers?.map((o) => [o.fingerprint, o.version]),
+  ]);
+  const defer = () => {
+    sessionStorage.setItem("tnlx-catalog-later", marker);
+    setLater(marker);
+  };
+  async function send(action: string, token = view?.token) {
     if (action === "status" && working.current) return;
     working.current = true;
     const id = ++sequence.current;
@@ -54,16 +74,18 @@ export function PrivateCatalog({
       const result = await request("privateCatalog", {
         action,
         revision,
-        token: view?.token,
+        token,
+        ...(action === "status" ? { discover: true } : {}),
       });
       if (sequence.current !== id) return;
       if (!result.ok) throw result.error;
+      if (result.snapshot?.ok === false) throw "stale";
       setError("");
       setView(result);
-      if (result.snapshot && result.snapshot.ok !== false)
-        apply(result.snapshot);
+      if (result.snapshot) apply(result.snapshot);
     } catch (e) {
       if (sequence.current !== id || e === "cancelled") return;
+      if (action === "setup") setView({ok:true,connected:false});
       setError(warnings[String(e)] || describe(e));
     } finally {
       if (sequence.current === id) working.current = false;
@@ -85,6 +107,85 @@ export function PrivateCatalog({
   const act = (action: string) => () => void exclusive(() => send(action));
   const count = view?.changes?.length || 0;
   const conflicts = view?.conflicts?.length || 0;
+  if (view?.offers?.length && !error) {
+    if (!settings && later === marker) return null;
+    return (
+      <section
+        className="message private-discovery"
+        aria-label="Catálogos do OneDrive"
+      >
+        <div className="discovery-heading">
+          <Cloud size={20} aria-hidden />
+          <strong role="status">
+            {view.offers.length === 1
+              ? "Catálogo privado encontrado no OneDrive"
+              : "Escolhe o catálogo do OneDrive"}
+          </strong>
+          {!settings && (
+            <button type="button" disabled={busy} onClick={defer}>
+              Mais tarde
+            </button>
+          )}
+        </div>
+        <p>
+          Confirma a impressão digital com o responsável por outro canal antes
+          de confiar na chave. Só os novos túneis serão adicionados. As ligações
+          ficam como estão.
+        </p>
+        {view.offers.map((offer) => (
+          <div className="discovery-option" key={offer.token}>
+            <div>
+              <strong>{offer.label}</strong> · versão {offer.version}
+              <div>
+                {offer.changes.length} novos · {offer.existing} repetidos ·{" "}
+                {offer.conflicts.length} conflitos
+              </div>
+              SHA-256 <code>{offer.fingerprint}</code>
+              {(offer.changes.length > 0 || offer.conflicts.length > 0) && (
+                <details>
+                  <summary>Ver alterações</summary>
+                  {offer.changes.length > 0 && (
+                    <ul>
+                      {offer.changes.map((row, i) => (
+                        <li key={i}>{row}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {offer.conflicts.length > 0 && (
+                    <>
+                      <strong>Ignorados por conflito</strong>
+                      <ul>
+                        {offer.conflicts.map((row, i) => (
+                          <li key={i}>{row}</li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </details>
+              )}
+            </div>
+            <button
+              type="button"
+              className="metal"
+              disabled={busy}
+              onClick={() => void exclusive(() => send("setup", offer.token))}
+            >
+              {offer.changes.length === 0
+                ? "Configurar catálogo"
+                : offer.changes.length === 1
+                ? "Configurar e adicionar 1 túnel"
+                : "Configurar e adicionar " + offer.changes.length + " túneis"}
+            </button>
+          </div>
+        ))}
+        {settings && (
+          <button type="button" disabled={busy} onClick={act("pick")}>
+            Escolher outra pasta
+          </button>
+        )}
+      </section>
+    );
+  }
   if (!settings && ((!error && !count && !conflicts) || later === marker))
     return null;
   return (
@@ -149,8 +250,9 @@ export function PrivateCatalog({
           </>
         ) : (
           <p>
-            Escolhe a pasta sincronizada do OneDrive que contém catalogo.tnlx. A
-            ligação é guardada para este perfil e CSV.
+            Escolhe a pasta local que contém catalogo.tnlx. Se a pasta estiver
+            apenas na web, confirma a sincronização do OneDrive. A ligação é
+            guardada para este perfil e CSV.
           </p>
         )}
       </div>
@@ -160,6 +262,11 @@ export function PrivateCatalog({
             Desligar sincronização
           </button>
         )}
+      {settings && view && !view.connected && !view.candidate && (
+        <button type="button" disabled={busy} onClick={act("status")}>
+          Procurar no OneDrive
+        </button>
+      )}
       {settings && view && !view.connected && !view.candidate && (
         <button type="button" disabled={busy} onClick={act("pick")}>
           Escolher pasta
@@ -187,8 +294,11 @@ export function PrivateCatalog({
           Verificar agora
         </button>
       )}
+      {!settings && error && (
+        <button type="button" disabled={busy} onClick={act("status")}>Tentar novamente</button>
+      )}
       {!settings && (
-        <button type="button" disabled={busy} onClick={() => setLater(marker)}>
+        <button type="button" disabled={busy} onClick={defer}>
           Mais tarde
         </button>
       )}

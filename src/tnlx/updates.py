@@ -63,7 +63,7 @@ def store(path, content):
         name.unlink(missing_ok=True)
 
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 
 
 def cache_dir():

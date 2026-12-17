@@ -381,7 +381,7 @@ def update_bytes(content):
         raise RequestError("catalog_file") from None
 
 
-def merge_preview(catalog, payload):
+def merge_preview(catalog, payload, *, allow_missing=False):
     """Append safe additions to the personal layer, keeping its original bytes."""
     data = update_bytes(payload["content"])
     require(len(data) <= MAX // 2, "catalog_size")
@@ -393,7 +393,7 @@ def merge_preview(catalog, payload):
     before = contents(path)
     body = before if before is not None else CSV_HEADER_LINE.encode()
     parse(body)
-    require(read_catalog(catalog.profile, catalog.source).revision == catalog.revision, "stale")
+    require(read_catalog(catalog.profile, catalog.source, allow_missing=allow_missing).revision == catalog.revision, "stale")
 
     def normalized(values):
         group, service, port, host, remote = values

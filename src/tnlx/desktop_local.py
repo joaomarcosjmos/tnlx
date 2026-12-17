@@ -141,6 +141,7 @@ def cached_version():
 class LocalApp:
     def __init__(self, profile, files, *, assisted=False):
         self.subscription = None
+        self.scan = None
         self.update_version = None
         self.restart = False
         self.assisted = assisted
@@ -188,7 +189,10 @@ class LocalApp:
                 except Exception:
                     value = dict(ok=False, error="unavailable")
                 deadline = time.monotonic() + 300
-                future.set_result(value)
+                if isinstance(value, Future):
+                    value.add_done_callback(lambda job, reply=future: reply.set_result(job.result()))
+                else:
+                    future.set_result(value)
         finally:
             self.done.set()
             self.server.shutdown()
@@ -200,6 +204,25 @@ class LocalApp:
             result["assisted"] = True
         return result
 
+    def find_catalogs(self, cat):
+        # Cloud file hydration must not block heartbeat or tunnel operations.
+        if self.scan and not self.scan.done():
+            if self.scan_revision != cat.revision:
+                raise RequestError("stale")
+            return self.scan
+        future = Future()
+        self.scan, self.scan_revision = future, cat.revision
+
+        def search():
+            try:
+                offers = self.subscription.discover(cat)
+                future.set_result(dict(ok=True, connected=False, offers=offers))
+            except Exception:
+                future.set_result(dict(ok=False, error="sync_missing"))
+
+        threading.Thread(target=search, daemon=True).start()
+        return future
+
     def invoke(self, command, args):
         if not isinstance(args, dict):
             raise RequestError("invalid")
@@ -208,12 +231,21 @@ class LocalApp:
             from tnlx.private_catalog import Subscription
             if self.subscription is None:
                 self.subscription = Subscription(_user_data_dir() / "catalog-subscriptions")
-            if args.get("revision") != self.engine.revision:
-                raise RequestError("stale")
-            cat = read_catalog(self.engine.profile, self.engine.selected)
-            if args["revision"] != cat.revision:
-                raise RequestError("stale")
             action = args["action"]
+            fresh = (args.get("revision") == "" and self.engine.revision is None
+                     and self.engine.selected is None and action in ("status", "setup"))
+            cat = read_catalog(self.engine.profile, self.engine.selected, allow_missing=fresh)
+            if fresh:
+                if cat.cfg.get("csv_path") or cat.source.exists() or cat.overlay:
+                    return dict(ok=True, connected=False) if action == "status" else dict(ok=False, error="stale")
+            elif args.get("revision") != cat.revision or cat.revision != self.engine.revision:
+                raise RequestError("stale")
+            if action == "setup":
+                self.subscription.setup(cat, args.get("token"))
+                return dict(ok=True, connected=True, snapshot=self.send("snapshot"))
+            if (action == "status" and args.get("discover") is True
+                    and not self.subscription.path(cat).exists()):
+                return self.find_catalogs(cat)
             if action == "pick":
                 folder = choose("profile")
                 if not folder:

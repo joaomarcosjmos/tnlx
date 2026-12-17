@@ -6,7 +6,7 @@
 
 **Túneis SSH no teu computador, com uma interface local, uma CLI e ferramentas para assistentes de IA.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.1-2563eb?style=flat-square)](pyproject.toml)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.2-2563eb?style=flat-square)](pyproject.toml)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-0f766e?style=flat-square)](LICENSE)
 [![Mantido por João Silva](https://img.shields.io/badge/mantido_por-Jo%C3%A3o_Silva-172554?style=flat-square&logo=github)](https://github.com/joaomarcosjmos)
 [![MCP](https://img.shields.io/badge/MCP-17_ferramentas-6d28d9?style=flat-square)](#assistentes-e-mcp)
@@ -91,7 +91,11 @@ Revê os novos serviços, as entradas repetidas e os conflitos. **Aplicar atuali
 
 ### Catálogo privado sincronizado
 
-Na interface local da versão 1.4.0, abre **Gestão**, procura **Catálogo privado** e seleciona **Escolher pasta**. Escolhe a pasta local sincronizada pelo OneDrive que contém `catalogo.tnlx`. Confere a impressão digital SHA-256 com o responsável por outro canal antes de confirmar. A associação é específica do perfil e do CSV. O ficheiro é assinado, mas o seu conteúdo é legível. Mantém a pasta restrita a pessoas autorizadas.
+A partir da versão 1.4.2, a interface local para Windows e macOS procura `catalogo.tnlx` nas contas do OneDrive disponíveis no computador. Procura na raiz da conta, em `TN-LX/Catalogos`, em `Catalogos` e nos atalhos de primeiro nível com o nome do proprietário seguido de ` - Catalogos`. Não percorre a árvore inteira. A pasta precisa de estar sincronizada no computador. Uma partilha visível apenas no navegador não aparece no TN-LX.
+
+Se houver vários catálogos, escolhe a conta e a pasta pretendidas. Confere a impressão digital SHA-256 com o responsável por outro canal antes de confiar na chave. Abre **Ver alterações** e usa **Configurar e adicionar** para associar a pasta e importar os novos túneis. No primeiro arranque, o TN-LX cria o CSV base se necessário. Se os túneis já existirem, usa **Configurar catálogo**. Nenhuma ligação é iniciada.
+
+Também podes abrir **Gestão**, procurar **Catálogo privado** e selecionar **Escolher pasta** ou **Escolher outra pasta**. A associação é específica do perfil e do CSV. O ficheiro é assinado, mas o seu conteúdo é legível. Mantém a pasta restrita a pessoas autorizadas.
 
 A lista de túneis verifica o ficheiro ao abrir e a cada minuto. **Ver alterações** apresenta os novos serviços e conflitos. **Adicionar** grava apenas os novos na camada local. Os conflitos ficam por resolver. **Verificar agora** volta a analisar a versão, por exemplo após libertar uma porta. **Desligar sincronização** conserva os túneis importados. Se a pasta não estiver disponível, continua a usar a lista local. A sincronização depende do cliente OneDrive e das permissões da organização. Se não existir pasta sincronizada, usa a importação manual de CSV.
 

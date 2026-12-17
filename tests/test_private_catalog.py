@@ -100,3 +100,105 @@ def test_sign_only_valid_tunnel_rows():
         signed(b"# private\nnot-a-catalog", 1, key)
     data = signed(b"# private\nLAB;new;12346;new.test;80\n", 1, key)
     assert b"private" not in data
+
+
+@pytest.mark.parametrize("platform,layout", [
+    ("win32", "OneDrive - Work/TN-LX/Catalogos"),
+    ("win32", "OneDrive - Work/Catalogos"),
+    ("darwin", "Library/CloudStorage/OneDrive-Work/Owner - Catalogos"),
+    ("darwin", "Library/CloudStorage/OneDrive-Personal/TN-LX/Catalogos"),
+])
+def test_detect_and_configure(feed, platform, layout):
+    from tnlx.private_catalog import drive_roots
+    sub, cat, folder, publish = feed
+    source = cat.profile / layout
+    source.mkdir(parents=True)
+    (source / "catalogo.tnlx").write_bytes((folder / "catalogo.tnlx").read_bytes())
+    roots = drive_roots(platform, cat.profile, {}, [])
+    found = sub.discover(cat, roots + roots)
+    assert len(found) == 1 and len(found[0]["changes"]) == 1
+    assert len(found[0]["conflicts"]) == 1 and len(found[0]["fingerprint"]) == 64
+    assert not sub.path(cat).exists() and not (cat.profile / "tuneis.local.csv").exists()
+    sub.setup(cat, found[0]["token"])
+    after = read_catalog(cat.profile, None)
+    assert len(after.rows) == 2 and sub.run(after,"status")["connected"]
+    assert sub.discover(after, roots) == []
+    assert cat.source.read_bytes() == b"LAB;old;12345;old.test;80\n"
+
+
+def test_multiple_accounts_and_stale_offer(feed):
+    from tnlx.private_catalog import drive_roots
+    sub, cat, folder, publish = feed
+    second = cat.profile / "Second"
+    second.mkdir()
+    (second / "catalogo.tnlx").write_bytes((folder / "catalogo.tnlx").read_bytes())
+    roots = drive_roots("win32", cat.profile, {"OneDriveCommercial":str(folder)}, [second])
+    offers = sub.discover(cat, roots)
+    assert len(offers) == 2
+    publish(2)
+    with pytest.raises(RequestError):
+        sub.setup(cat, next(o["token"] for o in offers if "Cloud" in o["label"]))
+    assert not sub.path(cat).exists()
+    (second / "catalogo.tnlx").write_bytes(b"malformed")
+    assert len(sub.discover(cat, roots)) == 1
+    with pytest.raises(RequestError):
+        sub.setup(cat, "invalid")
+
+
+def test_first_run_preview_cannot_create_files(feed):
+    sub, cat, folder, publish = feed
+    fresh = cat.profile / "Fresh"
+    missing = read_catalog(fresh, None, allow_missing=True)
+    offer, = sub.discover(missing, [folder])
+    assert not fresh.exists()
+    sub.setup(missing, offer["token"])
+    assert len(read_catalog(fresh, None).rows) == 1
+    assert not (fresh / "app_config.json").exists()
+
+
+def test_desktop_fresh_setup_and_repeat(feed, monkeypatch):
+    from tnlx import desktop_local as local
+    _, cat, folder, publish = feed
+    monkeypatch.setattr(local, "_user_data_dir", lambda: cat.profile)
+    monkeypatch.setattr("tnlx.private_catalog.drive_roots", lambda *args: [folder])
+    with local.LocalApp(cat.profile / "empty", {}) as app:
+        options = dict(action="status", revision="", discover=True)
+        result = app.invoke("privateCatalog", options).result(timeout=3)
+        choice, = result["offers"]
+        assert not app.engine.profile.exists()
+        answer = app.invoke("privateCatalog", dict(action="setup", token=choice["token"], revision=""))
+        assert answer["snapshot"]["ok"] and answer["snapshot"]["rows"]
+        options["revision"] = answer["snapshot"]["revision"]
+        assert app.invoke("privateCatalog", options)["connected"]
+        with pytest.raises(RequestError):
+            app.invoke("privateCatalog", dict(action="setup", token=choice["token"], revision=""))
+
+
+def test_setup_preserves_occupied_ports_and_local_changes(feed, monkeypatch):
+    sub, cat, folder, publish = feed
+    choice, = sub.discover(cat, [folder])
+    monkeypatch.setattr(sessions, "port_busy", lambda port: True)
+    with pytest.raises(RequestError):
+        sub.setup(cat, choice["token"])
+    assert not sub.path(cat).exists() and not (cat.profile / "tuneis.local.csv").exists()
+
+
+def test_repeat_preview_keeps_token_only_for_same_content(feed):
+    sub, cat, folder, publish = feed
+    first, = sub.discover(cat, [folder])
+    repeat, = sub.discover(cat, [folder])
+    assert repeat["token"] == first["token"]
+    publish(2)
+    newer, = sub.discover(cat, [folder])
+    assert newer["token"] != first["token"]
+    with pytest.raises(RequestError):
+        sub.setup(cat, first["token"])
+
+
+def test_failed_subscription_does_not_import(feed, monkeypatch):
+    sub, cat, folder, publish = feed
+    choice, = sub.discover(cat, [folder])
+    sub.root.write_bytes(b"blocked")
+    with pytest.raises(OSError):
+        sub.setup(cat, choice["token"])
+    assert not (cat.profile / "tuneis.local.csv").exists()
