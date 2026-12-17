@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { version as appVersion } from "../package.json";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Activity,
@@ -294,7 +295,9 @@ function Workspace({ onExit }: { onExit: () => void }) {
       <aside>
         <div className="brand">
           <Logo />
-          <span>TN-LX</span>
+          <span>
+            TN-LX<small className="brand-version">v{appVersion}</small>
+          </span>
           <button
             className="collapse"
             aria-label={compact ? "Expandir menu" : "Recolher menu"}

@@ -9,8 +9,16 @@ import {
 } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import App from "./App";
+import { version } from "../package.json";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
+it("shows the running version beside the sidebar brand", async () => {
+  render(<App />);
+  await screen.findByText("Cache");
+  const brand = screen.getByText("TN-LX");
+  expect(brand.closest("aside")).toBeTruthy();
+  expect(screen.getByText("v" + version).parentElement).toBe(brand);
+});
 it("offers the host from a simple SSH command without applying it automatically", async () => {
   render(<App />);
   await screen.findByText("Cache");
