@@ -138,11 +138,22 @@ def cached_version():
     return updates.stage(updates.cache_dir(), None) if portable_updates() else None
 
 
+CHECK_INTERVAL = 15 * 60
+FOCUS_INTERVAL = 5 * 60
+
+
 class LocalApp:
     def __init__(self, profile, files, *, assisted=False):
         self.subscription = None
         self.scan = None
         self.update_version = None
+        self.updates_enabled = portable_updates()
+        self.check_job = None
+        # Older launchers do not provide this timestamp. Check once in the background.
+        bootstrap = sys.modules.get("_tnlx_update") if self.updates_enabled else None
+        self.last_check = getattr(bootstrap, "last_verified", None)
+        self.next_check = self.last_check + CHECK_INTERVAL if self.last_check else None
+        self.check_failed = False
         self.restart = False
         self.assisted = assisted
         self.engine = Session(profile)
@@ -162,20 +173,51 @@ class LocalApp:
     def __exit__(self, *args):
         self.server.server_close()
 
-    def watch_updates(self):
-        from tnlx import updates
-        while not self.done.wait(4 * 3600):
-            self.update_version = updates.stage(updates.cache_dir(), updates.download)
+    def update_status(self):
+        return dict(ok=True, enabled=self.updates_enabled, version=self.update_version,
+                    lastCheck=self.last_check, nextCheck=self.next_check, failed=self.check_failed)
+
+    def check_updates(self, reason, now):
+        """Share a single background download across tabs, focus and manual checks."""
+        if not self.updates_enabled:
+            return self.update_status()
+        if self.check_job and not self.check_job.done():
+            return self.check_job
+        if reason == "timer" and self.next_check and now < self.next_check:
+            return self.update_status()
+        if reason == "focus" and self.last_check is not None and 0 <= now - self.last_check < FOCUS_INTERVAL:
+            return self.update_status()
+
+        future = Future()
+        self.check_job = future
+        self.last_check = now
+        self.next_check = now + CHECK_INTERVAL
+
+        def check():
+            from tnlx import updates
+            try:
+                self.update_version = updates.stage(updates.cache_dir(), updates.download, strict=True)
+                self.check_failed = False
+            except Exception:
+                self.check_failed = True
+                self.update_version = None
+                with suppress(Exception):
+                    self.update_version = cached_version()
+            finally:
+                future.set_result(self.update_status())
+
+        threading.Thread(target=check, daemon=True).start()
+        return future
 
     def run(self):
-        if portable_updates():
-            threading.Thread(target=self.watch_updates, daemon=True).start()
         # Serialize SSH, file writes and Tk calls. Browser asset reads remain concurrent.
         listener = threading.Thread(target=self.server.serve_forever, args=(0.1,), daemon=True)
         listener.start()
         deadline = time.monotonic() + 120
         try:
             while not self.done.is_set() and time.monotonic() < deadline:
+                if self.updates_enabled and (not self.next_check or time.time() >= self.next_check):
+                    self.check_updates("timer", int(time.time()))
                 try:
                     body, future = self.requests.get(timeout=0.25)
                 except queue.Empty:
@@ -256,7 +298,12 @@ class LocalApp:
                 result["snapshot"] = self.send("snapshot")
             return dict(ok=True, **result)
         if command == "updateStatus":
-            return dict(ok=True, version=self.update_version)
+            reason = args.get("check")
+            if reason in ("manual", "focus"):
+                return self.check_updates(reason, int(time.time()))
+            if self.check_job and not self.check_job.done():
+                return self.check_job
+            return self.update_status()
         if command == "restartUpdate":
             if (args.get("confirm") is not True or not self.update_version
                     or args.get("version") != self.update_version

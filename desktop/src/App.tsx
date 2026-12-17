@@ -43,7 +43,7 @@ import "./management.css";
 import { Help } from "./Help";
 import { Tour, useTour } from "./Tour";
 import { PrivateCatalog } from "./PrivateCatalog";
-import { UpdateNotice } from "./UpdateNotice";
+import { UpdateButton, UpdateNotice, useUpdates } from "./UpdateNotice";
 import { localRequest } from "./local";
 
 const cards = [
@@ -102,6 +102,7 @@ function Workspace({ onExit }: { onExit: () => void }) {
     exclusive,
     apply,
   } = useTunnels();
+  const updates = useUpdates(localRequest, onExit);
   const tour = useTour();
   const [help, setHelp] = useState(false);
   const [appearance, setAppearance] = useState(false);
@@ -248,7 +249,7 @@ function Workspace({ onExit }: { onExit: () => void }) {
   };
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (panel || task || appearance || help || tour.open || busy || e.repeat)
+      if (updates.confirming || panel || task || appearance || help || tour.open || busy || e.repeat)
         return;
       const shortcut = e.ctrlKey || e.metaKey;
       const char = e.key.toLowerCase();
@@ -293,10 +294,11 @@ function Workspace({ onExit }: { onExit: () => void }) {
       ].join(" ")}
     >
       <aside>
-        <div className="brand">
+        <div className={updates.version ? "brand has-update" : "brand"}>
           <Logo />
           <span>
             TN-LX<small className="brand-version">v{appVersion}</small>
+            <UpdateButton updates={updates} busy={busy || !!panel || !!task} />
           </span>
           <button
             className="collapse"
@@ -422,9 +424,9 @@ function Workspace({ onExit }: { onExit: () => void }) {
           </div>
         </header>
         {localRequest && (
-          <UpdateNotice request={localRequest} onExit={onExit}
-            busy={busy || !!panel || !!task}
-            active={rows.filter(r => r.state === "up" || r.starting || r.reconnecting).length} />
+          <UpdateNotice updates={updates} busy={busy}
+            hidden={!!task || !!panel || appearance || help || tour.open}
+            active={rows.filter(r => !r.external && (r.state === "up" || r.starting || r.reconnecting)).length} />
         )}
         {localRequest && (revision || (!catalog && error === messages.missing)) && !task && (
           <PrivateCatalog revision={revision} busy={busy || !!panel} request={localRequest}
@@ -755,6 +757,7 @@ function Workspace({ onExit }: { onExit: () => void }) {
         )}
       {task && (
         <Management
+          updates={updates}
           task={task}
           catalog={catalog}
           busy={busy}

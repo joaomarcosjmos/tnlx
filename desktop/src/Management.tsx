@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { version as appVersion } from "../package.json";
 import { PrivateCatalog } from "./PrivateCatalog";
+import { UpdateSettings, type Updates } from "./UpdateNotice";
 import { localRequest } from "./local";
 import { InlineGuide, example } from "./Help";
 import { Dialog } from "./TunnelActions";
@@ -83,6 +84,7 @@ const fields = {
   remote_port: "Porta remota",
 };
 type Props = {
+  updates: Updates;
   task: Task;
   catalog?: Snapshot;
   busy: boolean;
@@ -94,6 +96,7 @@ type Props = {
   exclusive: (fn: () => Promise<void>) => Promise<void>;
 };
 export function Management({
+  updates,
   task,
   catalog,
   busy,
@@ -544,9 +547,12 @@ export function Management({
                 </section>
                 <details className="advanced">
                   <summary>Aplicação TN-LX {appVersion}</summary>
+                  {localRequest && updates.status?.enabled !== false ? (
+                    <UpdateSettings updates={updates} busy={busy} close={close} />
+                  ) : (<>
                   <p className="advice">
                     {localRequest
-                      ? "Os pacotes portáteis para Windows e Mac procuram atualizações assinadas no GitHub ao abrir. Sem rede, usam a versão local."
+                      ? "A atualização automática está desativada nesta sessão."
                       : "A consulta ao GitHub é manual."}{" "}
                     O catálogo e as configurações ficam no computador.
                   </p>
@@ -598,6 +604,7 @@ export function Management({
                       </button>
                     </>
                   )}
+                  </>)}
                 </details>
                 <details className="advanced">
                   <summary>Restauro, exportação e validação</summary>

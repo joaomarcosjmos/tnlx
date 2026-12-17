@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import zipfile
 from http.client import HTTPException
 from pathlib import Path
@@ -63,7 +64,7 @@ def store(path, content):
         name.unlink(missing_ok=True)
 
 
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 
 
 def cache_dir():
@@ -72,19 +73,20 @@ def cache_dir():
     return root / "tnlx-programa" / "updates-v1"
 
 
-def stage(cache, fetch, current=VERSION):
-    path = select(cache, fetch, current)
+def stage(cache, fetch, current=VERSION, *, strict=False):
+    path = select(cache, fetch, current, strict=strict)
     if path:
         try:
             version, digest = verify(path.with_suffix(".sig").read_bytes())
             if digest == path.stem and number(version) > number(current):
                 return version
         except ERRORS:
-            pass
+            if strict:
+                raise
     return None
 
 
-def select(cache, fetch, current=VERSION):
+def select(cache, fetch, current=VERSION, *, strict=False):
     """Read immutable versions newest first. Only activate a fully verified pair."""
     chosen = None
     try:
@@ -114,19 +116,31 @@ def select(cache, fetch, current=VERSION):
                 store(cache / (digest + ".sig"), record)
                 chosen = path
     except ERRORS:
+        if strict:
+            raise
         if fetch:
             print("Atualização indisponível. A usar a versão local.", file=sys.stderr)
     return chosen
 
 
+last_verified = None
+
+
 def launch(current):
+    global last_verified
     import runpy
 
     if sys.platform not in ("win32", "darwin") or os.getenv("TNLX_UPDATES") == "original":
         return
     online = not sys.argv[1:2] or sys.argv[1] not in ("--mcp", "--mcp-config", "--mcp-check", "--help", "-h")
-    target = select(cache_dir(),
-                    download if online and os.getenv("TNLX_UPDATES") != "offline" else None, current)
+    fetch = download if online and os.getenv("TNLX_UPDATES") != "offline" else None
+    try:
+        target = select(cache_dir(), fetch, current, strict=True)
+        if fetch:
+            last_verified = int(time.time())
+    except ERRORS:
+        print("Atualização indisponível. A usar a versão local.", file=sys.stderr)
+        target = select(cache_dir(), None, current)
     if target:
         sys.argv.insert(1, "--verified-release")
         runpy.run_path(str(target), run_name="__main__")

@@ -239,3 +239,65 @@ def test_update_restart_requires_verified_version_and_confirmation(runner, monke
     monkeypatch.setattr(local, "cached_version", lambda: None)
     assert not runner.invoke("restartUpdate", {"version": "1.4.0", "confirm": True})["ok"]
     assert not runner.done.is_set()
+
+
+def test_update_check_schedule_focus_and_manual(tmp_path, monkeypatch):
+    from tnlx import updates
+    monkeypatch.setattr(local, "portable_updates", lambda: True)
+    calls = []
+    def stage(*args, **kwargs):
+        calls.append(1)
+        return "1.5.0"
+    monkeypatch.setattr(updates, "stage", stage)
+    with local.LocalApp(tmp_path, {}) as app:
+        def check(reason, now):
+            result = app.check_updates(reason, now)
+            return result.result(timeout=3) if isinstance(result, local.Future) else result
+        first = check("timer", 1000)
+        assert first["lastCheck"] == 1000 and first["nextCheck"] == 1900
+        assert check("focus", 1299)["version"] == "1.5.0"
+        assert len(calls) == 1
+        assert check("focus", 1300)["nextCheck"] == 2200
+        check("timer", 2199)
+        assert len(calls) == 2
+        check("timer", 2200)
+        assert len(calls) == 3
+        assert check("manual", 2201)["lastCheck"] == 2201
+        assert len(calls) == 4
+
+
+def test_update_check_shares_work_and_reports_failure(tmp_path, monkeypatch):
+    from tnlx import updates
+    monkeypatch.setattr(local, "portable_updates", lambda: True)
+    ready = threading.Event()
+    def stage(*args, **kwargs):
+        ready.wait(2)
+        raise OSError("offline")
+    monkeypatch.setattr(updates, "stage", stage)
+    monkeypatch.setattr(local, "cached_version", lambda: "1.5.0")
+    with local.LocalApp(tmp_path, {}) as app:
+        job = app.invoke("updateStatus", {"check": "manual"})
+        assert app.invoke("updateStatus", {"check": "focus"}) is job
+        assert app.invoke("heartbeat", {}) == {"ok": True}
+        ready.set()
+        result = job.result(timeout=3)
+        assert result["failed"] and result["version"] == "1.5.0"
+        assert result["nextCheck"] - result["lastCheck"] == 900
+
+
+def test_update_check_disabled(tmp_path, monkeypatch):
+    monkeypatch.setattr(local, "portable_updates", lambda: False)
+    with local.LocalApp(tmp_path, {}) as app:
+        assert not app.invoke("updateStatus", {"check": "manual"})["enabled"]
+
+
+def test_reuses_successful_portable_startup_check(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(local, "portable_updates", lambda: True)
+    from tnlx import updates
+    monkeypatch.setattr(updates, "stage", lambda *args, **kwargs: None)
+    monkeypatch.setitem(sys.modules, "_tnlx_update", SimpleNamespace(last_verified=1000))
+    with local.LocalApp(tmp_path, {}) as app:
+        result = app.check_updates("timer", 1005)
+        assert result["lastCheck"] == 1000 and result["nextCheck"] == 1900
+        assert app.check_job is None

@@ -1151,3 +1151,39 @@ dialog[open] {
     backdrop-filter: none;
   }
 }
+
+.brand-update {
+  margin-left: 5px;
+  min-height: 23px;
+  padding: 0 6px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0;
+  color: var(--sky);
+  background: #3885f51c;
+  vertical-align: middle;
+}
+@media (min-width: 941px) {
+  .workspace:not(.compact) .brand.has-update {
+    padding: 0;
+    gap: 5px;
+    margin-inline: -5px;
+    font-size: 18px;
+  }
+  .brand.has-update > svg { width: 26px; }
+  .brand.has-update .brand-version { margin-left: 4px; }
+  .brand.has-update .collapse { padding-inline: 2px; }
+}
+@media (min-width: 941px) and (max-width: 1050px) {
+  .workspace:not(.compact) .brand.has-update { font-size: 16px; gap: 3px; }
+  .brand.has-update .brand-update { margin-left: 3px; padding-inline: 4px; }
+}
+.update-times, .update-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-block: 10px;
+}
+.update-times { color: var(--muted); font-size: 13px; }

@@ -65,3 +65,9 @@ def test_notification_requires_verified_newer_release(tmp_path, monkeypatch):
     assert updates.stage(tmp_path, None, "1.3.10") is None
     next(tmp_path.glob("*.pyz")).write_bytes(b"bad")
     assert updates.stage(tmp_path, None, "1.3.2") is None
+
+
+def test_check_distinguishes_invalid_release_from_current(tmp_path):
+    import pytest
+    with pytest.raises(ValueError):
+        updates.stage(tmp_path, lambda *_: b"bad", strict=True)
