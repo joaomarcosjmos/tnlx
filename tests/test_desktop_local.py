@@ -1,0 +1,230 @@
+import json
+import subprocess
+import sys
+import threading
+from http.client import HTTPConnection
+from pathlib import Path
+from zipfile import ZipFile
+
+import pytest
+
+from tnlx import desktop_local as local
+
+
+@pytest.fixture
+def runner(tmp_path, monkeypatch):
+    (tmp_path / "tuneis.csv").write_text("LAB;test;2123;hello.test;80\n")
+    monkeypatch.setattr("tnlx.state.list_running_tunnels", lambda: [])
+    with local.LocalApp(tmp_path, {"index.html": b"demo", "assets/x.js": b"test"}) as app:
+        worker = threading.Thread(target=app.run, daemon=True)
+        worker.start()
+        yield app
+        app.done.set()
+        worker.join(timeout=3)
+        assert not worker.is_alive()
+
+
+def call(app, command="snapshot", args=None, headers=None, path="/invoke", method="POST"):
+    req = HTTPConnection(*app.address, timeout=4)
+    h = dict(
+        Origin=app.origin,
+        Authorization="Bearer " + app.token,
+        **{"Content-Type": "application/json"},
+    )
+    req.request(
+        method,
+        path,
+        json.dumps(dict(command=command, args=args or {})) if method == "POST" else None,
+        h | (headers or {}),
+    )
+    response = req.getresponse()
+    result = response.status, response.read()
+    req.close()
+    return result
+
+
+def test_local_access(runner):
+    assert runner.address[0] == "127.0.0.1"
+    for bad in [
+        {"Origin": "null"},
+        {"Authorization": ""},
+        {"Origin": "https://demo.test"},
+        {"Host": "demo.test"},
+        {"Content-Type": "text/plain"},
+    ]:
+        assert call(runner, headers=bad)[0] == 403
+    for path in ["/tuneis.csv", "/assets/../tuneis.csv", "/invoke", "/app_config.json"]:
+        assert call(runner, path=path, method="GET")[0] == 404
+    assert call(runner, path="/", method="GET") == (200, b"demo")
+    assert call(runner, path="/assets/x.js", method="GET") == (200, b"test")
+    assert runner.token.encode() not in call(runner, path="/", method="GET")[1]
+
+
+def test_tour_survives_port_changes_without_profile_edits(tmp_path, runner, monkeypatch):
+    marker = tmp_path / "ui" / "seen"
+    monkeypatch.setattr(local, "TOUR_MARKER", marker)
+    assert not json.loads(call(runner, "tour")[1])["seen"]
+    assert not marker.exists()
+    assert json.loads(call(runner, "tour", {"dismiss": True})[1])["seen"]
+    with local.LocalApp(tmp_path, {}) as second:
+        assert second.invoke("tour", {})["seen"]
+    assert not (tmp_path / "app_config.json").exists()
+
+
+def test_shutdown_responds_before_exiting(runner, monkeypatch):
+    seen = []
+    original = local.Handler.reply
+
+    def check(handler, *args):
+        seen.append(runner.done.is_set())
+        original(handler, *args)
+
+    monkeypatch.setattr(local.Handler, "reply", check)
+    assert json.loads(call(runner, "shutdown")[1])["ok"]
+    assert seen == [False]
+    assert runner.done.wait(timeout=2)
+
+
+def test_local_commands(runner, tmp_path):
+    snap = json.loads(call(runner)[1])
+    assert snap["rows"][0]["service"] == "test"
+    for cmd in ["selectSource", "shell", "up", "read", "write", "apex"]:
+        assert not json.loads(call(runner, cmd, {"path": str(tmp_path)})[1])["ok"]
+    row = dict(
+        group="LAB", service="db", local_port="3333", remote_ip="db.test", remote_port="5432"
+    )
+    draft = json.loads(
+        call(
+            runner,
+            "prepare",
+            {
+                "kind": "add",
+                "revision": snap["revision"],
+                "payload": {"scope": "local", "row": row},
+            },
+        )[1]
+    )
+    assert not (tmp_path / "tuneis.local.csv").exists()
+    assert len(json.loads(call(runner, "commit", {"token": draft["token"]})[1])["rows"]) == 2
+    assert json.loads(call(runner, "shutdown")[1])["ok"]
+
+
+def test_isolated(runner, tmp_path):
+    with local.LocalApp(tmp_path, {"index.html": b"demo"}) as other:
+        assert runner.address != other.address
+        assert runner.token != other.token
+        assert other.url.startswith(other.origin + "/#tnlx=")
+        assert call(runner, headers={"Authorization": "Bearer " + other.token})[0] == 403
+
+
+def test_distribution(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    script = root / "desktop" / "build_local.py"
+    ui = tmp_path / "dist"
+    ui.mkdir()
+    (ui / "index.html").write_text("<html></html>")
+    (ui / "app_config.json").write_text("{}")
+    target = tmp_path / "tnlx-local.pyz"
+    subprocess.run(
+        [sys.executable, str(script), "--ui", str(ui), "--output", str(target)], check=True
+    )
+    with ZipFile(target) as archive:
+        contents = archive.namelist()
+        assert "ui/index.html" in contents
+        assert "tnlx/desktop_bridge.py" in contents
+        assert all(not name.endswith((".csv", ".json", ".pyc")) for name in contents)
+    result = subprocess.run(
+        [sys.executable, str(target), "--help"], cwd=tmp_path, capture_output=True, check=True
+    )
+    assert b"--profile" in result.stdout
+
+
+def test_local_web_link_cannot_choose_arbitrary_destinations(runner):
+    snap = json.loads(call(runner)[1])
+    args = dict(
+        revision=snap["revision"],
+        target=dict(group="LAB", service="test"),
+        instance="old",
+        scheme="http",
+        path="/",
+    )
+    assert json.loads(call(runner, "open_tunnel", args)[1])["error"] == "stale"
+    assert (
+        json.loads(call(runner, "open_tunnel", dict(args, path="//other.test"))[1])["error"]
+        == "invalid"
+    )
+
+
+def test_assisted_session_follows_same_profile_without_changing_user_preferences(
+    tmp_path, monkeypatch
+):
+    cfg = tmp_path / "app_config.json"
+    cfg.write_text('{"refresh_interval":60}')
+    (tmp_path / "tuneis.csv").write_text("LAB;test;2123;hello.test;80\n")
+    monkeypatch.setattr("tnlx.state.list_running_tunnels", lambda: [])
+    monkeypatch.setattr(local, "TOUR_MARKER", tmp_path / "seen")
+    with local.LocalApp(tmp_path, {}, assisted=True) as host:
+        initial = host.invoke("snapshot", {})
+        assert initial["assisted"] and initial["settings"]["refresh_interval"] == 60
+        assert host.invoke("tour", {})["seen"]
+        assert not initial["settings"]["has_host"]
+        cfg.write_text('{"ssh_host":"jump","refresh_interval":60}')
+        current = host.invoke("snapshot", dict(tick=initial["revision"]))
+        assert current["settings"]["has_host"] and current["assisted"]
+    with local.LocalApp(tmp_path, {}) as normal:
+        assert not normal.invoke("snapshot", {}).get("assisted")
+        assert not normal.invoke("tour", {})["seen"]
+    assert not (tmp_path / "seen").exists()
+
+
+@pytest.mark.parametrize("kind", ["profile", "csv", "key", "json", "md", "html"])
+def test_macos_native_picker_uses_only_fixed_commands(kind, monkeypatch):
+    names = ["/tmp/Dados á", "/tmp/b.json"] if kind == "json" else ["/tmp/Dados á"]
+
+    def picker(argv, **kwargs):
+        assert argv[:3] == ["/usr/bin/osascript", "-l", "JavaScript"]
+        assert argv[-1] == kind
+        assert not kwargs.get("shell")
+        return subprocess.CompletedProcess(argv, 0, json.dumps(names), "")
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(subprocess, "run", picker)
+    assert local.choose(kind) == (names if kind == "json" else names[0])
+
+
+def test_mac_dialog_cancel_and_invalid_request(monkeypatch):
+    def cancel(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 0, "[]", "")
+
+    monkeypatch.setattr(subprocess, "run", cancel)
+    assert not local.mac_dialog("key")
+    with pytest.raises(local.RequestError, match="invalid"):
+        local.mac_dialog("other")
+
+
+@pytest.mark.parametrize("error", [ConnectionAbortedError, ConnectionResetError, BrokenPipeError])
+@pytest.mark.parametrize("write_number", [1, 2], ids=["headers", "body"])
+def test_disconnected_client_ends_only_its_response(error, write_number):
+    from unittest.mock import Mock
+
+    handler = local.Handler.__new__(local.Handler)
+    handler.request_version = "HTTP/1.1"
+    handler.requestline = "POST /invoke HTTP/1.1"
+    handler.close_connection = False
+    handler.wfile = Mock()
+    handler.wfile.write.side_effect = [None] * (write_number - 1) + [error()]
+    handler.reply(200, b"{}", "application/json")
+    assert handler.close_connection
+    assert handler.wfile.write.call_count == write_number
+
+
+def test_response_does_not_hide_unrelated_write_failure():
+    from unittest.mock import Mock
+
+    handler = local.Handler.__new__(local.Handler)
+    handler.request_version = "HTTP/1.1"
+    handler.requestline = "POST /invoke HTTP/1.1"
+    handler.wfile = Mock()
+    handler.wfile.write.side_effect = OSError("unexpected")
+    with pytest.raises(OSError, match="unexpected"):
+        handler.reply(200, b"{}", "application/json")

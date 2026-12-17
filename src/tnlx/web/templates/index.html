@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>tnlx</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/htmx.org@1.9.12"></script>
+<!--
+  json-enc extension: required by the per-row up/down/check buttons,
+  which use hx-ext="json-enc" + hx-vals so the body is sent as JSON
+  (which the FastAPI endpoints parse with Pydantic). Without this
+  script the hx-ext attribute is a no-op and the body goes out as
+  application/x-www-form-urlencoded, which the endpoints reject (422).
+-->
+<script src="https://unpkg.com/htmx.org@1.9.12/dist/ext/json-enc.js"></script>
+
+<!-- Restore theme BEFORE first paint to avoid a flash -->
+<script>
+  try {
+    const saved = localStorage.getItem('tnlx-theme');
+    if (saved === 'light') document.documentElement.classList.remove('dark');
+    else document.documentElement.classList.add('dark');
+  } catch (e) { document.documentElement.classList.add('dark'); }
+</script>
+
+<script>
+  /* ── Palette spec ────────────────────────────────────────────────────
+     Single source of truth for tnlx colors. Edit values here; both
+     light and dark surfaces draw from the same scale.                  */
+  tailwind.config = {
+    darkMode: 'class',
+    theme: {
+      extend: {
+        colors: {
+          /* Surfaces — warm-neutral zincs */
+          ink: {
+            50:  '#fafaf9',  /* page bg (light)             */
+            100: '#f4f4f3',  /* panel / hover (light)       */
+            150: '#ececeb',  /* border (light)              */
+            200: '#e4e4e3',
+            400: '#a0a0a0',  /* muted text                  */
+            500: '#737373',  /* secondary text              */
+            700: '#3d3d3d',  /* body text (light)           */
+            800: '#262626',  /* border (dark)               */
+            850: '#1c1c1c',  /* panel / hover (dark)        */
+            900: '#141414',  /* page bg (dark)              */
+            950: '#0a0a0a',  /* deepest                     */
+          },
+          /* State channel — used for left edge + dot + label.
+             Never as a row background.                                 */
+          state: {
+            up:          '#5fd39a',  /* mint                            */
+            upDim:       '#1e3a2e',
+            down:        '#737373',  /* neutral; configured but off     */
+            conflict:    '#f0b03a',  /* amber, only attention state     */
+            conflictDim: '#3d2e0a',
+          },
+          /* Sole interactive accent — focus, search, "check" action.   */
+          accent: {
+            DEFAULT: '#7c83ff',  /* ~oklch(0.72 0.14 270)               */
+            soft:    '#3a3f7a',
+          },
+        },
+        fontFamily: {
+          sans: ['ui-sans-serif', 'Inter', 'SF Pro Text', 'Segoe UI', 'system-ui', 'sans-serif'],
+          mono: ['ui-monospace', 'JetBrains Mono', 'SF Mono', 'Menlo', 'monospace'],
+        },
+        fontSize: {
+          '2xs': ['10.5px', '14px'],
+          'xs':  ['11.5px', '16px'],
+          'sm':  ['12.5px', '18px'],
+          'base':['13.5px', '20px'],
+        },
+      },
+    },
+  };
+</script>
+
+<style>
+  html, body { background: #0a0a0a; }
+  html:not(.dark), html:not(.dark) body { background: #fafaf9; }
+
+  @keyframes pulse-soft {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%      { opacity: 0.35; transform: scale(0.92); }
+  }
+  .pulse-soft { animation: pulse-soft 2s ease-in-out infinite; }
+
+  @keyframes shimmer {
+    0%   { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+  .htmx-request .row-shimmer::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(124,131,255,0.08), transparent);
+    background-size: 200% 100%;
+    animation: shimmer 1.1s linear infinite;
+    pointer-events: none;
+  }
+  /* Pause auto-refresh while any action is in flight */
+  body.htmx-request #status-table[hx-trigger] { /* htmx handles per-element; this is a hint */ }
+
+  :focus-visible {
+    outline: 2px solid #7c83ff;
+    outline-offset: 1px;
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: rgba(120,120,120,0.25); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(120,120,120,0.4); }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  .drawer { transition: transform 220ms cubic-bezier(0.2, 0, 0, 1), opacity 220ms; }
+  .drawer[aria-hidden="true"] { transform: translateX(100%); opacity: 0; pointer-events: none; }
+
+  .env-pill { color: #737373; transition: color 80ms, background-color 80ms; }
+  .env-pill:hover { color: #3d3d3d; }
+  .dark .env-pill:hover { color: #e4e4e3; }
+  .env-pill.is-active { background: white; color: #141414; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+  .dark .env-pill.is-active { background: #262626; color: #fafaf9; box-shadow: none; }
+
+  .setting-int { color: #737373; transition: color 80ms, background-color 80ms; }
+  .setting-int:hover { color: #3d3d3d; }
+  .dark .setting-int:hover { color: #e4e4e3; }
+  .setting-int.is-active { background: white; color: #141414; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+  .dark .setting-int.is-active { background: #262626; color: #fafaf9; box-shadow: none; }
+
+  /* iOS-style mini toggle */
+  .toggle {
+    display: inline-block; width: 26px; height: 14px; border-radius: 999px;
+    background: #d4d4d3; position: relative; cursor: pointer;
+    transition: background-color 120ms;
+  }
+  .dark .toggle { background: #3d3d3d; }
+  .toggle .dot {
+    position: absolute; top: 1px; left: 1px;
+    width: 12px; height: 12px; border-radius: 999px;
+    background: white; transition: transform 120ms;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+  }
+  .toggle[data-on="true"] { background: #7c83ff; }
+  .toggle[data-on="true"] .dot { transform: translateX(12px); }
+
+  tbody tr.row { transition: background-color 80ms ease; }
+
+  /* Settings: hide the latency column when the user toggled it off. */
+  body.tnlx-no-latency .col-latency { display: none; }
+</style>
+</head>
+<body class="font-sans text-ink-700 dark:text-ink-200 antialiased selection:bg-accent/30 {% if not settings.show_latency %}tnlx-no-latency{% endif %}"
+      data-confirm-delete="{{ 'true' if settings.confirm_delete else 'false' }}"
+      data-pause-on-blur="{{ 'true' if settings.pause_on_blur else 'false' }}"
+      data-default-group="{{ settings.default_group or '' }}"
+      data-refresh-interval="{{ settings.refresh_interval or 5 }}">
+
+<!-- ════════════════════════════════════════════════════════════════════════
+     HEADER
+     ──────────────────────────────────────────────────────────────────── -->
+<header class="sticky top-0 z-30 border-b border-ink-150 dark:border-ink-800 bg-ink-50/90 dark:bg-ink-900/90 backdrop-blur">
+  <div class="flex items-center gap-3 px-6 h-11">
+
+    <div class="flex items-center gap-2">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" class="text-ink-900 dark:text-ink-100">
+        <path d="M2 8c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="currentColor" stroke-width="1.4"/>
+        <path d="M4 8c0-2.2 1.8-4 4-4s4 1.8 4 4" stroke="currentColor" stroke-width="1.4" opacity="0.55"/>
+        <path d="M6 8c0-1.1 0.9-2 2-2s2 0.9 2 2" stroke="currentColor" stroke-width="1.4" opacity="0.3"/>
+      </svg>
+      <span class="font-mono text-sm font-semibold tracking-tight text-ink-900 dark:text-ink-100">tnlx</span>
+    </div>
+
+    <!-- Total tunnel count -->
+    <div class="flex items-center gap-1.5 ml-1">
+      <span class="font-mono text-2xs px-1.5 py-0.5 rounded bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 text-ink-500">
+        <span class="text-ink-700 dark:text-ink-200">{{ rows|length }}</span> tunnels
+      </span>
+    </div>
+
+    <div class="flex-1"></div>
+
+    <!-- Search (Cmd+K). Filters the visible table rows client-side. -->
+    <div class="relative">
+      <input
+        id="search"
+        type="text"
+        placeholder="Search ports, services…"
+        oninput="window.tnlxFilterRows(this.value)"
+        class="w-64 h-7 pl-7 pr-12 rounded-md bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 text-sm font-mono placeholder:text-ink-400 dark:placeholder:text-ink-500 focus:border-accent focus:bg-white dark:focus:bg-ink-900 transition-colors" />
+      <svg class="absolute left-2 top-1.5 w-3.5 h-3.5 text-ink-400" viewBox="0 0 16 16" fill="none">
+        <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.3"/>
+        <path d="m13 13-2.5-2.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      </svg>
+      <kbd class="absolute right-1.5 top-1 font-mono text-2xs text-ink-400 dark:text-ink-500 border border-ink-150 dark:border-ink-800 rounded px-1 py-0.5 bg-ink-50 dark:bg-ink-900">⌘K</kbd>
+    </div>
+
+    <!-- Live indicator -->
+    <div class="flex items-center gap-1.5 text-ink-400 dark:text-ink-500 font-mono text-2xs" title="Auto-refresh every 5 seconds">
+      <span class="w-1.5 h-1.5 rounded-full bg-state-up pulse-soft"></span>
+      <span>5s</span>
+    </div>
+
+    <!-- Doctor button — loads /api/doctor into the drawer -->
+    <button
+      type="button"
+      hx-get="/api/doctor"
+      hx-target="#doctor-body"
+      hx-swap="innerHTML"
+      onclick="document.getElementById('doctor').setAttribute('aria-hidden','false')"
+      class="flex items-center gap-1.5 h-7 px-2 rounded-md border border-ink-150 dark:border-ink-800 hover:border-ink-200 dark:hover:border-ink-700 hover:bg-ink-100 dark:hover:bg-ink-850 text-xs font-medium transition-colors">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+        <path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3"/>
+      </svg>
+      <span>Doctor</span>
+    </button>
+
+    <a href="/api/docs" target="_blank" rel="noopener"
+       class="flex items-center gap-1.5 h-7 px-2 rounded-md border border-ink-150 dark:border-ink-800 hover:border-ink-200 dark:hover:border-ink-700 hover:bg-ink-100 dark:hover:bg-ink-850 text-xs font-medium transition-colors">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+        <path d="M3 2.5h7l3 3v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.3"/>
+        <path d="M10 2.5v3h3" stroke="currentColor" stroke-width="1.3"/>
+      </svg>
+      <span>API</span>
+    </a>
+
+    <button id="btn-settings"
+            type="button"
+            onclick="document.getElementById('settings').setAttribute('aria-hidden','false'); document.getElementById('form').setAttribute('aria-hidden','true');"
+            class="w-7 h-7 grid place-items-center rounded-md border border-ink-150 dark:border-ink-800 hover:border-ink-200 dark:hover:border-ink-700 hover:bg-ink-100 dark:hover:bg-ink-850 transition-colors"
+            aria-label="Settings">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+        <circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.3"/>
+        <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3" opacity="0.5"/>
+      </svg>
+    </button>
+
+    <button id="btn-theme"
+            class="w-7 h-7 grid place-items-center rounded-md border border-ink-150 dark:border-ink-800 hover:border-ink-200 dark:hover:border-ink-700 hover:bg-ink-100 dark:hover:bg-ink-850 transition-colors"
+            aria-label="Toggle theme">
+      <svg class="hidden dark:block" width="13" height="13" viewBox="0 0 16 16" fill="none">
+        <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.3"/>
+        <path d="M8 1.5v1.5M8 13v1.5M14.5 8H13M3 8H1.5M12.6 3.4l-1.06 1.06M4.46 11.54 3.4 12.6M12.6 12.6l-1.06-1.06M4.46 4.46 3.4 3.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      </svg>
+      <svg class="dark:hidden" width="13" height="13" viewBox="0 0 16 16" fill="none">
+        <path d="M13.5 9.5A6 6 0 0 1 6.5 2.5a6 6 0 1 0 7 7Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<!-- ════════════════════════════════════════════════════════════════════════
+     LAYOUT
+     ──────────────────────────────────────────────────────────────────── -->
+<div class="flex">
+
+  <main class="flex-1 min-w-0">
+
+    <!-- Filter bar -->
+    <div class="flex items-center gap-2 px-6 h-10 border-b border-ink-150 dark:border-ink-800">
+      <span class="font-mono text-2xs uppercase tracking-wider text-ink-400 dark:text-ink-500 mr-1">env</span>
+      <nav class="flex items-center gap-0.5 p-0.5 rounded-md bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800"
+           data-pill-group="env">
+        {# Clicking a pill HTMX-swaps the status-table only. The URL is
+           pushed via hx-push-url so the filter stays bookmarkable; a small
+           JS handler keeps the hidden #env-group-hidden value and the
+           is-active class in sync, and re-fires the table refresh. #}
+        <button type="button" data-pill-value=""
+                hx-get="/partials/status-table"
+                hx-target="#status-table"
+                hx-swap="innerHTML"
+                hx-push-url="/"
+                onclick="window.tnlxSelectPill('env', '')"
+                class="env-pill {% if not request.query_params.get('group') %}is-active{% endif %} px-2 h-6 rounded text-xs font-medium grid place-items-center">All</button>
+        {% for g in groups %}
+        <button type="button" data-pill-value="{{ g }}"
+                hx-get="/partials/status-table?group={{ g }}"
+                hx-target="#status-table"
+                hx-swap="innerHTML"
+                hx-push-url="/?group={{ g }}"
+                onclick="window.tnlxSelectPill('env', '{{ g }}')"
+                class="env-pill {% if request.query_params.get('group') == g %}is-active{% endif %} px-2 h-6 rounded text-xs font-medium grid place-items-center">{{ g }}</button>
+        {% endfor %}
+      </nav>
+
+      <!-- Free text filter — also pushed to URL (?q=) so it's bookmarkable -->
+      <input id="freetext" type="text" placeholder="filter…"
+             value="{{ request.query_params.get('q', '') }}"
+             oninput="window.tnlxFilterRows(this.value); window.tnlxSyncQ(this.value)"
+             class="w-44 h-6 px-2 rounded bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 text-xs font-mono placeholder:text-ink-400 focus:border-accent focus:bg-white dark:focus:bg-ink-900" />
+
+      <span class="mx-1 w-px h-4 bg-ink-150 dark:bg-ink-800"></span>
+
+      <span class="font-mono text-2xs uppercase tracking-wider text-ink-400 dark:text-ink-500 mr-1">state</span>
+      <nav class="flex items-center gap-0.5 p-0.5 rounded-md bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800"
+           data-pill-group="state">
+        {% set current_state = request.query_params.get('state', '') %}
+        {# State filter is applied client-side via tnlxFilterByState — the
+           server doesn't yet take ?state= so we don't push it as a query
+           param. This keeps swaps instant regardless of CSV size. #}
+        <button type="button" data-pill-value=""
+                onclick="window.tnlxSelectPill('state', ''); window.tnlxFilterByState('')"
+                class="env-pill {% if not current_state %}is-active{% endif %} px-2 h-6 rounded text-xs font-medium grid place-items-center">All</button>
+        {% for st, lbl, dot in [('up','Active','bg-state-up'), ('down','Down','bg-ink-400/50'), ('conflict','Conflict','bg-state-conflict')] %}
+        <button type="button" data-pill-value="{{ st }}"
+                onclick="window.tnlxSelectPill('state', '{{ st }}'); window.tnlxFilterByState('{{ st }}')"
+                class="env-pill {% if current_state == st %}is-active{% endif %} px-2 h-6 rounded text-xs font-medium flex items-center gap-1">
+          <span class="w-1.5 h-1.5 rounded-full {{ dot }}"></span>{{ lbl }}
+        </button>
+        {% endfor %}
+      </nav>
+
+      <span class="flex-1"></span>
+
+      <!-- Add tunnel -->
+      <button type="button"
+              onclick="window.tnlxOpenForm(null)"
+              class="flex items-center gap-1.5 h-6 px-2 rounded text-xs font-medium border border-ink-150 dark:border-ink-800 hover:border-accent hover:text-accent transition-colors">
+        <svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span>Add</span>
+        <kbd class="font-mono text-2xs text-ink-400 dark:text-ink-500 border border-ink-150 dark:border-ink-800 rounded px-1 bg-ink-50 dark:bg-ink-900 ml-1">N</kbd>
+      </button>
+
+      {# Group actions: contextual to the current env filter #}
+      {% set current_group = request.query_params.get('group') %}
+      {% if current_group %}
+      <div class="flex items-center gap-1">
+        <span class="font-mono text-2xs text-ink-400 dark:text-ink-500">selection:</span>
+        <span class="font-mono text-2xs px-1.5 py-0.5 rounded bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800">{{ current_group }}</span>
+        {#
+          Target is just the group (no /*) — the backend's parse_target
+          interprets "DEV" as group-only and cmd_up/cmd_down iterates
+          every tunnel in that group. Sending "DEV/*" would parse as
+          service literally "*" and 404 with target_not_found.
+        #}
+        <button
+          hx-post="/api/up"
+          hx-vals='{"target": "{{ current_group }}"}'
+          hx-ext="json-enc"
+          hx-headers='{"Content-Type": "application/json"}'
+          hx-swap="none"
+          hx-on::after-request="htmx.trigger('#status-table', 'tnlx:refresh')"
+          class="h-6 px-2 rounded text-2xs font-medium border border-ink-150 dark:border-ink-800 hover:border-state-up/60 hover:text-state-up transition-colors">▶ Start all</button>
+        <button
+          hx-post="/api/down"
+          hx-vals='{"target": "{{ current_group }}"}'
+          hx-ext="json-enc"
+          hx-headers='{"Content-Type": "application/json"}'
+          hx-swap="none"
+          hx-on::after-request="htmx.trigger('#status-table', 'tnlx:refresh')"
+          class="h-6 px-2 rounded text-2xs font-medium border border-ink-150 dark:border-ink-800 hover:border-ink-400 hover:text-ink-700 dark:hover:text-ink-200 transition-colors">■ Stop all</button>
+      </div>
+      {% endif %}
+
+      {% set up_count = rows | selectattr('state','equalto','up') | list | length %}
+      {% set conflict_count = rows | selectattr('state','equalto','conflict') | list | length %}
+      {% set down_count = rows | selectattr('state','equalto','down') | list | length %}
+    </div>
+
+    <!-- CSV path strip + stats summary -->
+    <div class="flex items-center gap-2 px-6 h-7 border-b border-ink-150 dark:border-ink-800 bg-ink-50 dark:bg-ink-900/50">
+      <span class="font-mono text-2xs text-ink-400 dark:text-ink-500">csv</span>
+      <span class="font-mono text-2xs text-ink-500 dark:text-ink-400">{{ csv_path }}</span>
+      <span class="flex-1"></span>
+      <span class="font-mono text-2xs text-ink-400 dark:text-ink-500 whitespace-nowrap">
+        <span id="visible-count">{{ rows|length }}</span> visible ·
+        <span class="text-state-up"><span id="up-count">{{ up_count }}</span> up</span> ·
+        <span class="text-state-conflict"><span id="conflict-count">{{ conflict_count }}</span> conflict</span> ·
+        <span><span id="down-count">{{ down_count }}</span> down</span>
+      </span>
+    </div>
+
+    <!--
+      Status table region.
+      HTMX swaps the inner of #status-table every 5s with the rendered
+      `_status_table.html` partial. `hx-include` pulls the current env
+      filter from #env-group-hidden so polling matches what the user sees.
+    -->
+    <input type="hidden" id="env-group-hidden" name="group" value="{{ request.query_params.get('group', '') }}" />
+
+    <div
+      id="status-table"
+      class="overflow-x-auto px-4"
+      hx-get="/partials/status-table"
+      hx-trigger="every {{ settings.refresh_interval or 5 }}s, tnlx:refresh"
+      hx-include="#env-group-hidden"
+      hx-swap="innerHTML"
+      hx-disabled-elt="this">
+      {% include "_status_table.html" %}
+    </div>
+
+    <!-- Footer / shortcut hints -->
+    <div class="px-6 py-3 text-2xs font-mono text-ink-400 dark:text-ink-500 flex items-center gap-3 border-t border-ink-150 dark:border-ink-800">
+      <span><kbd class="font-mono text-2xs border border-ink-150 dark:border-ink-800 rounded px-1 bg-ink-100 dark:bg-ink-850">↑↓</kbd> navigate</span>
+      <span><kbd class="font-mono text-2xs border border-ink-150 dark:border-ink-800 rounded px-1 bg-ink-100 dark:bg-ink-850">u</kbd> up</span>
+      <span><kbd class="font-mono text-2xs border border-ink-150 dark:border-ink-800 rounded px-1 bg-ink-100 dark:bg-ink-850">d</kbd> down</span>
+      <span><kbd class="font-mono text-2xs border border-ink-150 dark:border-ink-800 rounded px-1 bg-ink-100 dark:bg-ink-850">c</kbd> check</span>
+    </div>
+  </main>
+
+  <!-- ══════════════════════════════════════════════════════════════════
+       DOCTOR DRAWER
+       The body is replaced by HTMX from /api/doctor; the wrapper renders
+       findings server-side via the same rules. Format expected:
+         [{severity, category, message, fix?}]
+       ────────────────────────────────────────────────────────────── -->
+  <aside id="doctor" aria-hidden="true"
+         class="drawer w-[380px] shrink-0 border-l border-ink-150 dark:border-ink-800 bg-ink-50 dark:bg-ink-900 min-h-[calc(100vh-44px)] sticky top-11">
+    <div class="flex items-center gap-2 h-10 px-4 border-b border-ink-150 dark:border-ink-800">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+        <path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3"/>
+      </svg>
+      <h2 class="text-sm font-semibold text-ink-900 dark:text-ink-100">Doctor</h2>
+      <span class="flex-1"></span>
+      <button class="text-2xs font-mono text-ink-400 dark:text-ink-500 hover:text-ink-700 dark:hover:text-ink-200"
+              onclick="document.getElementById('doctor').setAttribute('aria-hidden','true')">close ×</button>
+    </div>
+
+    <div id="doctor-body" class="p-3 space-y-2 overflow-y-auto" style="max-height: calc(100vh - 88px)">
+      <p class="text-2xs font-mono text-ink-400 dark:text-ink-500 px-1">Click <em>Doctor</em> in the header to run diagnostics.</p>
+    </div>
+  </aside>
+
+  <!-- ══════════════════════════════════════════════════════════════════
+       SETTINGS DRAWER
+       PATCHes /api/config on form submit (assumed endpoint).
+       ────────────────────────────────────────────────────────────── -->
+  <aside id="settings" aria-hidden="true"
+         class="drawer fixed top-11 right-0 bottom-0 w-[380px] z-40 border-l border-ink-150 dark:border-ink-800 bg-ink-50 dark:bg-ink-900 shadow-xl">
+    <div class="flex items-center gap-2 h-10 px-4 border-b border-ink-150 dark:border-ink-800">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+        <circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.3"/>
+        <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3" opacity="0.5"/>
+      </svg>
+      <h2 class="text-sm font-semibold text-ink-900 dark:text-ink-100">Settings</h2>
+      <span class="flex-1"></span>
+      <button type="button" class="text-2xs font-mono text-ink-400 dark:text-ink-500 hover:text-ink-700 dark:hover:text-ink-200"
+              onclick="document.getElementById('settings').setAttribute('aria-hidden','true')">close ×</button>
+    </div>
+
+    <form hx-patch="/api/config" hx-swap="none"
+          hx-ext="json-enc" hx-headers='{"Content-Type": "application/json"}'
+          class="overflow-y-auto" style="max-height: calc(100vh - 88px)">
+
+      <section class="px-4 py-3 border-b border-ink-150 dark:border-ink-800">
+        <h3 class="font-mono text-2xs uppercase tracking-wider text-ink-400 dark:text-ink-500 mb-2">refresh</h3>
+        <label class="flex items-center justify-between text-sm mb-2.5">
+          <span>Interval</span>
+          <div class="flex items-center gap-0.5 p-0.5 rounded-md bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800">
+            {% for s in [1, 5, 15, 30] %}
+            <label class="relative">
+              <input type="radio" name="refresh_interval" value="{{ s }}" class="peer sr-only" {% if (settings.refresh_interval or 5) == s %}checked{% endif %}
+                     onchange="window.tnlxSetInterval({{ s }})" />
+              <span class="setting-int peer-checked:bg-white dark:peer-checked:bg-ink-800 peer-checked:text-ink-900 dark:peer-checked:text-ink-100 px-2 h-6 rounded text-2xs font-mono cursor-pointer block leading-6 text-center">{{ s }}s</span>
+            </label>
+            {% endfor %}
+          </div>
+        </label>
+        <label class="flex items-center justify-between text-sm">
+          <span>Pause when window blurred</span>
+          <span class="toggle" data-toggle="pause_on_blur" data-on="{{ 'true' if settings.pause_on_blur else 'false' }}"><span class="dot"></span></span>
+          <input type="hidden" name="pause_on_blur" value="{{ '1' if settings.pause_on_blur else '0' }}" />
+        </label>
+      </section>
+
+      <section class="px-4 py-3 border-b border-ink-150 dark:border-ink-800">
+        <h3 class="font-mono text-2xs uppercase tracking-wider text-ink-400 dark:text-ink-500 mb-2">ssh</h3>
+        <label class="block text-sm mb-2.5">
+          <span class="block text-2xs text-ink-500 dark:text-ink-400 mb-1">Bastion host</span>
+          <input name="bastion_host" type="text" value="{{ settings.bastion_host or '' }}"
+                 class="w-full h-7 px-2 rounded bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 font-mono text-sm focus:border-accent focus:bg-white dark:focus:bg-ink-900" />
+        </label>
+        <label class="block text-sm mb-2.5">
+          <span class="block text-2xs text-ink-500 dark:text-ink-400 mb-1">SSH user</span>
+          <input name="ssh_user" type="text" value="{{ settings.ssh_user or '' }}"
+                 class="w-full h-7 px-2 rounded bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 font-mono text-sm focus:border-accent focus:bg-white dark:focus:bg-ink-900" />
+        </label>
+        <label class="block text-sm">
+          <span class="block text-2xs text-ink-500 dark:text-ink-400 mb-1">Identity file</span>
+          <input name="identity_file" type="text" value="{{ settings.identity_file or '~/.ssh/id_rsa' }}"
+                 class="w-full h-7 px-2 rounded bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 font-mono text-sm focus:border-accent focus:bg-white dark:focus:bg-ink-900" />
+        </label>
+      </section>
+
+      <section class="px-4 py-3 border-b border-ink-150 dark:border-ink-800">
+        <h3 class="font-mono text-2xs uppercase tracking-wider text-ink-400 dark:text-ink-500 mb-2">config</h3>
+        <label class="block text-sm mb-2.5">
+          <span class="block text-2xs text-ink-500 dark:text-ink-400 mb-1">CSV path</span>
+          <div class="flex items-stretch rounded border border-ink-150 dark:border-ink-800 bg-ink-100 dark:bg-ink-850 overflow-hidden">
+            <input name="csv_path" type="text" value="{{ csv_path }}"
+                   class="flex-1 h-7 px-2 bg-transparent font-mono text-sm focus:bg-white dark:focus:bg-ink-900" />
+            <button type="button" hx-post="/api/config/reload" hx-swap="none"
+                    class="px-2 border-l border-ink-150 dark:border-ink-800 text-2xs font-mono text-ink-400 hover:text-accent hover:bg-ink-100 dark:hover:bg-ink-850" title="Reload">↻</button>
+          </div>
+        </label>
+        <label class="flex items-center justify-between text-sm mb-2.5">
+          <span>Auto-reload CSV on change</span>
+          <span class="toggle" data-toggle="autoreload" data-on="{{ 'true' if settings.autoreload else 'false' }}"><span class="dot"></span></span>
+          <input type="hidden" name="autoreload" value="{{ '1' if settings.autoreload else '0' }}" />
+        </label>
+        <label class="block text-sm">
+          <span class="block text-2xs text-ink-500 dark:text-ink-400 mb-1">Default env filter</span>
+          <select name="default_group" class="w-full h-7 px-2 rounded bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 font-mono text-sm focus:border-accent">
+            <option value="">All</option>
+            {% for g in groups %}<option value="{{ g }}" {% if settings.default_group == g %}selected{% endif %}>{{ g }}</option>{% endfor %}
+          </select>
+        </label>
+      </section>
+
+      <section class="px-4 py-3 border-b border-ink-150 dark:border-ink-800">
+        <h3 class="font-mono text-2xs uppercase tracking-wider text-ink-400 dark:text-ink-500 mb-2">behavior</h3>
+        <label class="flex items-center justify-between text-sm mb-2.5">
+          <span>Confirm before delete</span>
+          <span class="toggle" data-toggle="confirm_delete" data-on="{{ 'true' if settings.confirm_delete else 'false' }}"><span class="dot"></span></span>
+          <input type="hidden" name="confirm_delete" value="{{ '1' if settings.confirm_delete else '0' }}" />
+        </label>
+        <label class="flex items-center justify-between text-sm mb-2.5">
+          <span>Auto-check on start</span>
+          <span class="toggle" data-toggle="auto_check" data-on="{{ 'true' if settings.auto_check else 'false' }}"><span class="dot"></span></span>
+          <input type="hidden" name="auto_check" value="{{ '1' if settings.auto_check else '0' }}" />
+        </label>
+        <label class="flex items-center justify-between text-sm">
+          <span>Show latency column</span>
+          <span class="toggle" data-toggle="show_latency" data-on="{{ 'true' if settings.show_latency else 'false' }}"><span class="dot"></span></span>
+          <input type="hidden" name="show_latency" value="{{ '1' if settings.show_latency else '0' }}" />
+        </label>
+      </section>
+
+      <section class="px-4 py-3 flex items-center gap-2">
+        <button type="submit" class="h-7 px-3 rounded text-xs font-medium bg-accent text-white hover:bg-accent/90 transition-colors">Save</button>
+        <button type="button"
+                hx-post="/api/down-all"
+                hx-swap="none"
+                hx-confirm="Stop ALL running tunnels?"
+                hx-on::after-request="htmx.trigger('#status-table', 'tnlx:refresh')"
+                class="h-7 px-2 rounded text-xs font-medium border border-state-conflict/30 text-state-conflict hover:bg-state-conflict/10 transition-colors ml-auto">Stop all tunnels</button>
+      </section>
+    </form>
+  </aside>
+
+  <!-- ══════════════════════════════════════════════════════════════════
+       ADD / EDIT TUNNEL DRAWER
+       POSTs to /api/tunnels (add) or PUTs to /api/tunnels/{target} (edit).
+       The endpoints return a fresh #status-table fragment to swap in.
+       ────────────────────────────────────────────────────────────── -->
+  <aside id="form" aria-hidden="true"
+         class="drawer fixed top-11 right-0 bottom-0 w-[420px] z-40 border-l border-ink-150 dark:border-ink-800 bg-ink-50 dark:bg-ink-900 shadow-xl">
+    <div class="flex items-center gap-2 h-10 px-4 border-b border-ink-150 dark:border-ink-800">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <h2 id="form-title" class="text-sm font-semibold text-ink-900 dark:text-ink-100">New tunnel</h2>
+      <span id="form-target" class="font-mono text-2xs text-ink-400 dark:text-ink-500"></span>
+      <span class="flex-1"></span>
+      <button type="button" class="text-2xs font-mono text-ink-400 dark:text-ink-500 hover:text-ink-700 dark:hover:text-ink-200"
+              onclick="document.getElementById('form').setAttribute('aria-hidden','true')">close ×</button>
+    </div>
+
+    <form id="tunnel-form"
+          hx-post="/api/tunnels"
+          hx-ext="json-enc" hx-headers='{"Content-Type": "application/json"}'
+          hx-swap="none"
+          hx-include="#env-group-hidden"
+          hx-on::after-request="if(event.detail.successful){htmx.trigger('#status-table','tnlx:refresh'); this.reset();}"
+          class="px-4 py-3 space-y-3 overflow-y-auto" style="max-height: calc(100vh - 88px)">
+      <input type="hidden" name="_edit_target" value="" />
+
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block text-sm">
+          <span class="block text-2xs text-ink-500 dark:text-ink-400 mb-1">Env</span>
+          <select name="group" required class="w-full h-7 px-2 rounded bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 font-mono text-sm focus:border-accent focus:bg-white dark:focus:bg-ink-900">
+            {% for g in groups %}<option>{{ g }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="block text-sm">
+          <span class="block text-2xs text-ink-500 dark:text-ink-400 mb-1">Service</span>
+          <input name="service" required placeholder="postgres"
+                 class="w-full h-7 px-2 rounded bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 font-mono text-sm focus:border-accent focus:bg-white dark:focus:bg-ink-900" />
+        </label>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block text-sm">
+          <span class="block text-2xs text-ink-500 dark:text-ink-400 mb-1">Local port</span>
+          <input name="local_port" type="number" required placeholder="15432"
+                 class="w-full h-7 px-2 rounded bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 font-mono text-sm focus:border-accent focus:bg-white dark:focus:bg-ink-900" />
+        </label>
+        <label class="block text-sm">
+          <span class="block text-2xs text-ink-500 dark:text-ink-400 mb-1">Remote port</span>
+          <input name="remote_port" type="number" required placeholder="5432"
+                 class="w-full h-7 px-2 rounded bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 font-mono text-sm focus:border-accent focus:bg-white dark:focus:bg-ink-900" />
+        </label>
+      </div>
+      <label class="block text-sm">
+        <span class="block text-2xs text-ink-500 dark:text-ink-400 mb-1">Remote IP</span>
+        <input name="remote_ip" required placeholder="192.0.2.1"
+               class="w-full h-7 px-2 rounded bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 font-mono text-sm focus:border-accent focus:bg-white dark:focus:bg-ink-900" />
+      </label>
+
+      <div class="rounded border border-ink-150 dark:border-ink-800 bg-ink-100/60 dark:bg-ink-850/60 p-2.5">
+        <div class="font-mono text-2xs uppercase tracking-wider text-ink-400 dark:text-ink-500 mb-1.5">preview</div>
+        <div class="font-mono text-2xs text-ink-700 dark:text-ink-200" id="form-preview">
+          ssh -L <span class="text-accent">????</span>:<span class="text-ink-500">0.0.0.0:????</span> {{ settings.bastion_host or 'bastion' }}
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 pt-1">
+        <button type="submit" class="h-7 px-3 rounded text-xs font-medium bg-accent text-white hover:bg-accent/90 transition-colors">Save</button>
+        <button type="button"
+                onclick="document.getElementById('form').setAttribute('aria-hidden','true')"
+                class="h-7 px-3 rounded text-xs font-medium border border-ink-150 dark:border-ink-800 hover:bg-ink-100 dark:hover:bg-ink-850 transition-colors">Cancel</button>
+        <span class="flex-1"></span>
+        <button id="form-delete" type="button"
+                class="hidden h-7 px-2 rounded text-xs font-medium border border-state-conflict/30 text-state-conflict hover:bg-state-conflict/10 transition-colors">Delete</button>
+      </div>
+    </form>
+  </aside>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════════════════
+     SMALL INLINE BEHAVIORS
+     ──────────────────────────────────────────────────────────────────── -->
+<script>
+  // Theme toggle
+  document.getElementById('btn-theme').addEventListener('click', () => {
+    document.documentElement.classList.toggle('dark');
+    try { localStorage.setItem('tnlx-theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light'); } catch (e) {}
+  });
+
+  // Cmd/Ctrl+K → focus search
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      document.getElementById('search').focus();
+    }
+  });
+
+  // ── Unified filter state ──────────────────────────────────────────────
+  // Single source of truth for what's currently filtered. Read by
+  // tnlxApplyFilters, written by the pill/search/freetext handlers.
+  // Survives HTMX swaps (the swap only replaces tbody rows; this object
+  // lives on window).
+  window.tnlxState = { state: '', q: '' };
+
+  // ── Apply filters ─────────────────────────────────────────────────────
+  // Single pass over the table. Reads tnlxState, decides per-row whether
+  // it should be visible. Sets/clears the .hidden Tailwind utility and
+  // refreshes the counters in one shot. Idempotent — call as often as
+  // you want.
+  window.tnlxApplyFilters = function () {
+    const { state, q } = window.tnlxState;
+    let visible = 0, up = 0, down = 0, conflict = 0;
+    document.querySelectorAll('#status-table tbody tr.row').forEach(tr => {
+      const rowState = tr.dataset.state || '';
+      const hay = tr.dataset.haystack || '';
+      if      (rowState === 'up')       up++;
+      else if (rowState === 'conflict') conflict++;
+      else                              down++;
+      const stateOk = !state || rowState === state;
+      const textOk  = !q     || hay.includes(q);
+      if (stateOk && textOk) { tr.classList.remove('hidden'); visible++; }
+      else                   { tr.classList.add('hidden'); }
+    });
+    const setText = (id, n) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = n;
+    };
+    setText('visible-count', visible);
+    setText('up-count', up);
+    setText('down-count', down);
+    setText('conflict-count', conflict);
+  };
+
+  // ── Public filter mutators ────────────────────────────────────────────
+  // tnlxFilterRows + tnlxFilterByState are the legacy names called from
+  // inline onclick/oninput attributes in the template. They're kept as
+  // thin shims over tnlxApplyFilters so the DOM doesn't need to change.
+  window.tnlxFilterRows = function (q) {
+    window.tnlxState.q = (q || '').trim().toLowerCase();
+    // Keep the two filter inputs in sync without focus-jacking.
+    const a = document.getElementById('search');
+    const b = document.getElementById('freetext');
+    if (a && b && document.activeElement !== a && document.activeElement !== b) {
+      a.value = b.value = window.tnlxState.q;
+    }
+    window.tnlxApplyFilters();
+  };
+
+  window.tnlxFilterByState = function (state) {
+    window.tnlxState.state = state || '';
+    window.tnlxApplyFilters();
+  };
+
+  // Push the freetext filter into the URL as ?q= (bookmarkable).
+  window.tnlxSyncQ = function (q) {
+    const url = new URL(window.location.href);
+    if (q) url.searchParams.set('q', q); else url.searchParams.delete('q');
+    history.replaceState(null, '', url.toString());
+  };
+
+  // ── Pill selection ────────────────────────────────────────────────────
+  // env pill: toggle .is-active visually, update hidden input that the
+  //   HTMX polling reads (so polling continues with the chosen env).
+  // state pill: toggle .is-active, update tnlxState.state, reapply.
+  window.tnlxSelectPill = function (groupName, value) {
+    document.querySelectorAll(`[data-pill-group="${groupName}"] [data-pill-value]`)
+      .forEach(el => {
+        const on = (el.getAttribute('data-pill-value') === value);
+        el.classList.toggle('is-active', on);
+      });
+    if (groupName === 'env') {
+      const hidden = document.getElementById('env-group-hidden');
+      if (hidden) hidden.value = value;
+    }
+    if (groupName === 'state') {
+      window.tnlxState.state = value || '';
+      window.tnlxApplyFilters();
+    }
+  };
+
+  // Kept for backwards-compat with the old API; alias of tnlxApplyFilters.
+  window.tnlxUpdateCounts = window.tnlxApplyFilters;
+
+  // ── Re-apply after every HTMX swap of the status table ────────────────
+  // Single handler, listening to both afterSwap (DOM injected) and
+  // afterSettle (animations done). One of them firing is enough — both
+  // is fine because tnlxApplyFilters is idempotent.
+  const reapply = (evt) => {
+    const tgt = evt && evt.target;
+    if (tgt && tgt.id === 'status-table') window.tnlxApplyFilters();
+  };
+  document.body.addEventListener('htmx:afterSwap',   reapply);
+  document.body.addEventListener('htmx:afterSettle', reapply);
+
+  // ── Initial-load priming ──────────────────────────────────────────────
+  // Pick up ?q=, ?state=, ?group= from the URL and apply once the DOM
+  // is ready. Keeps bookmark-with-filter behaviour working.
+  window.addEventListener('DOMContentLoaded', () => {
+    const params = new URLSearchParams(location.search);
+    const q = params.get('q');
+    const st = params.get('state');
+    if (q)  window.tnlxFilterRows(q);
+    if (st) window.tnlxSelectPill('state', st);
+    window.tnlxApplyFilters();
+  });
+
+  // ── Form: open for new / edit ─────────────────────────────────────────
+  window.tnlxOpenForm = function (target /* "GROUP/SERVICE" or null */) {
+    const form = document.getElementById('tunnel-form');
+    const titleEl = document.getElementById('form-title');
+    const targetEl = document.getElementById('form-target');
+    const deleteBtn = document.getElementById('form-delete');
+    form.reset();
+    form._edit_target.value = target || '';
+
+    if (target) {
+      // Find the row in the table and seed the form from its data attrs.
+      const safe = target.replace('/', '-');
+      const row = document.getElementById('row-' + safe);
+      if (row) {
+        form.group.value       = row.dataset.group;
+        form.service.value     = row.dataset.service;
+        form.local_port.value  = row.dataset.localPort;
+        form.remote_ip.value   = row.dataset.remoteIp;
+        form.remote_port.value = row.dataset.remotePort;
+      }
+      titleEl.textContent = 'Edit tunnel';
+      targetEl.textContent = '· ' + target;
+      deleteBtn.classList.remove('hidden');
+      // Switch the form to PUT for edits.
+      form.setAttribute('hx-put',  '/api/tunnels/' + target);
+      form.removeAttribute('hx-post');
+      // Wire delete to the matching DELETE endpoint.
+      deleteBtn.setAttribute('hx-delete', '/api/tunnels/' + target);
+      deleteBtn.setAttribute('hx-target', '#status-table');
+      deleteBtn.setAttribute('hx-swap', 'innerHTML');
+      deleteBtn.setAttribute('hx-confirm', 'Delete ' + target + '?');
+    } else {
+      titleEl.textContent = 'New tunnel';
+      targetEl.textContent = '';
+      deleteBtn.classList.add('hidden');
+      form.setAttribute('hx-post', '/api/tunnels');
+      form.removeAttribute('hx-put');
+    }
+    // Let HTMX pick up the swapped attributes.
+    if (window.htmx) window.htmx.process(form);
+    if (window.htmx) window.htmx.process(deleteBtn);
+
+    document.getElementById('settings').setAttribute('aria-hidden','true');
+    document.getElementById('form').setAttribute('aria-hidden','false');
+    setTimeout(() => form.service.focus(), 50);
+    updateFormPreview();
+  };
+
+  function updateFormPreview() {
+    const f = document.getElementById('tunnel-form');
+    const lp = f.local_port.value || '????';
+    const ip = f.remote_ip.value || '0.0.0.0';
+    const rp = f.remote_port.value || '????';
+    document.getElementById('form-preview').innerHTML =
+      'ssh -L <span class="text-accent">' + lp + '</span>:<span class="text-ink-500">' + ip + ':' + rp + '</span>';
+  }
+  document.getElementById('tunnel-form').addEventListener('input', updateFormPreview);
+
+  // Toggles: flip data-on + sync the matching hidden input for form submit.
+  document.querySelectorAll('.toggle').forEach(t => {
+    t.addEventListener('click', () => {
+      const on = t.getAttribute('data-on') === 'true' ? 'false' : 'true';
+      t.setAttribute('data-on', on);
+      const hidden = t.parentElement.querySelector('input[type=hidden]');
+      if (hidden) hidden.value = (on === 'true') ? '1' : '0';
+    });
+  });
+
+  // Delegate row edit/delete clicks (handlers are wired via HTMX too, but
+  // we open the form for edit and confirm for delete in JS).
+  document.body.addEventListener('click', (e) => {
+    const editBtn = e.target.closest('[data-edit]');
+    if (editBtn) { window.tnlxOpenForm(editBtn.getAttribute('data-edit')); return; }
+  });
+
+  // N → new tunnel (when not typing in a field)
+  document.addEventListener('keydown', (e) => {
+    const inField = e.target && ['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName);
+    if (inField) return;
+    if (e.key.toLowerCase() === 'n') {
+      e.preventDefault();
+      window.tnlxOpenForm(null);
+    }
+  });
+
+  // Server can also close the form after a successful save by responding
+  // with HX-Trigger: tnlx:formSaved.
+  document.body.addEventListener('tnlx:formSaved', () => {
+    document.getElementById('form').setAttribute('aria-hidden','true');
+  });
+
+  // ── Settings: live wiring ─────────────────────────────────────────────
+  // Most settings are persisted via PATCH /api/config when the user
+  // clicks Save. But several of them also have to TAKE EFFECT on the
+  // current page without a reload.
+
+  // Refresh interval: rewrite the hx-trigger on #status-table so polling
+  // changes immediately. Also persist the choice as the body data attr so
+  // the next tunnel start/stop computes the right value.
+  window.tnlxSetInterval = function (s) {
+    const el = document.getElementById('status-table');
+    if (!el) return;
+    el.setAttribute('hx-trigger', `every ${s}s, tnlx:refresh`);
+    document.body.setAttribute('data-refresh-interval', String(s));
+    if (window.htmx && htmx.process) htmx.process(el);
+  };
+
+  // Pause polling while the window is in the background. We do this by
+  // briefly removing the trigger when the document hides and restoring
+  // it when it shows again. Cheap, reversible, no extension needed.
+  (function () {
+    document.addEventListener('visibilitychange', () => {
+      if (document.body.getAttribute('data-pause-on-blur') !== 'true') return;
+      const el = document.getElementById('status-table');
+      if (!el) return;
+      const seconds = document.body.getAttribute('data-refresh-interval') || '5';
+      if (document.hidden) el.setAttribute('hx-trigger', 'tnlx:refresh');
+      else                 el.setAttribute('hx-trigger', `every ${seconds}s, tnlx:refresh`);
+      if (window.htmx && htmx.process) htmx.process(el);
+    });
+  })();
+
+  // Default env filter: applied at load IF the URL doesn't already carry
+  // a ?group= choice. Persists via app_config.json/settings.default_group
+  // and the template renders it onto data-default-group.
+  (function () {
+    const params = new URLSearchParams(location.search);
+    if (params.get('group')) return;
+    const def = document.body.getAttribute('data-default-group') || '';
+    if (!def) return;
+    window.tnlxSelectPill('env', def);
+    // Trigger an HTMX swap so the table reloads filtered.
+    const hidden = document.getElementById('env-group-hidden');
+    if (hidden) hidden.value = def;
+    htmx.trigger('#status-table', 'tnlx:refresh');
+  })();
+
+  // Confirm before delete: gate every "delete" button (data-confirm
+  // attribute set/removed) according to the toggle. Re-applied after
+  // every table swap because the buttons are replaced.
+  function applyConfirmDelete() {
+    const on = document.body.getAttribute('data-confirm-delete') === 'true';
+    document.querySelectorAll('#status-table [hx-delete]').forEach(btn => {
+      if (on) btn.setAttribute('hx-confirm', 'Delete ' + (btn.closest('tr')?.dataset.group || '?') + '/' + (btn.closest('tr')?.dataset.service || '?') + '?');
+      else    btn.removeAttribute('hx-confirm');
+      if (window.htmx && htmx.process) htmx.process(btn);
+    });
+  }
+  document.body.addEventListener('htmx:afterSwap', (evt) => {
+    if (evt.target && evt.target.id === 'status-table') applyConfirmDelete();
+  });
+  window.addEventListener('DOMContentLoaded', applyConfirmDelete);
+
+  // Show latency column: class on <body> drives the CSS rule.
+  window.tnlxToggleLatency = function (show) {
+    document.body.classList.toggle('tnlx-no-latency', !show);
+  };
+
+  // Toggle widget: any element with [data-toggle="<key>"] flips state on
+  // click. The matching hidden input (name=<key>, value=1|0) is updated
+  // so the form submit ships the right value. Side-effect wiring (e.g.
+  // tnlxToggleLatency, pause-on-blur attr) happens here so the change is
+  // live BEFORE the user clicks Save.
+  (function () {
+    document.body.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-toggle]');
+      if (!t) return;
+      const on = t.getAttribute('data-on') !== 'true';
+      t.setAttribute('data-on', on ? 'true' : 'false');
+      const key = t.getAttribute('data-toggle');
+      const hidden = t.parentElement.querySelector(`input[name="${key}"]`);
+      if (hidden) hidden.value = on ? '1' : '0';
+      if (key === 'show_latency')   window.tnlxToggleLatency(on);
+      if (key === 'pause_on_blur')  document.body.setAttribute('data-pause-on-blur', on ? 'true' : 'false');
+      if (key === 'confirm_delete') {
+        document.body.setAttribute('data-confirm-delete', on ? 'true' : 'false');
+        applyConfirmDelete();
+      }
+    });
+  })();
+</script>
+
+</body>
+</html>

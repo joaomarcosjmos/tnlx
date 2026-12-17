@@ -1,0 +1,5 @@
+# TN-LX - Tunnel Manager (Python 3.10+)
+# Dependências completas: ver pyproject.toml — instalação editável: pip install -e .
+
+customtkinter>=5.2.0
+psutil>=5.9

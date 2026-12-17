@@ -1,0 +1,91 @@
+name: TN-LX Desktop
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: python -m pip install pytest psutil cryptography
+      - run: python -m pytest -q tests/test_desktop_local.py tests/test_desktop_management.py tests/test_updates.py
+      - run: npm --prefix desktop ci
+      - run: npm --prefix desktop test -- --run
+      - run: npm --prefix desktop run build
+      - run: python desktop/build_local.py --wheel
+      - name: Verify both local launchers
+        run: |
+          python desktop/dist/tnlx-local.pyz --help
+          python -m pip install desktop/dist/tnlx_local-*.whl
+          tnlx-local --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tnlx-local
+          path: |
+            desktop/dist/tnlx-local.pyz
+            desktop/dist/tnlx_local-*.whl
+          if-no-files-found: error
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            bundle: nsis
+            file: nsis/*.exe
+          - os: macos-latest
+            bundle: dmg
+            file: dmg/*.dmg
+          - os: ubuntu-24.04
+            bundle: appimage
+            file: appimage/*.AppImage
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev libxdo-dev patchelf python3-tk
+      - run: rustup default stable
+      - run: python -m pip install -e ".[dev,build,web,mcp]" "mcp<2" httpx
+      - run: python -m pytest -q
+      - run: npm --prefix desktop ci
+      - run: npm --prefix desktop test -- --run
+      - run: npm --prefix desktop run engine
+      - name: Verify native helper and protocol
+        shell: python
+        run: |
+          import json, pathlib, subprocess
+          target = next(x.split(": ")[1] for x in subprocess.check_output(["rustc", "-vV"], text=True).splitlines() if x.startswith("host:"))
+          suffix = ".exe" if "windows" in target else ""
+          helper = pathlib.Path("desktop/src-tauri/binaries") / ("tnlx-engine-" + target + suffix)
+          result = subprocess.run([str(helper.resolve())], input='{"v":1,"id":"1","op":"hello"}\n', capture_output=True, text=True, timeout=30, check=True)
+          assert json.loads(result.stdout) == {"v":1, "id":"1", "ok":True}
+      - run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+      - run: npm --prefix desktop run tauri build -- --bundles ${{ matrix.bundle }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tnlx-desktop-${{ matrix.os }}
+          path: desktop/src-tauri/target/release/bundle/${{ matrix.file }}
+          if-no-files-found: error

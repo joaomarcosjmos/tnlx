@@ -1,0 +1,667 @@
+.workspace input[type="checkbox"] {
+  appearance: auto;
+  accent-color: var(--blue);
+  width: 15px;
+  height: 15px;
+  margin: 0 12px 0 0;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.workspace input:focus-visible {
+  outline: 2px solid var(--sky);
+}
+td .detail-link {
+  vertical-align: middle;
+}
+.workspace .refresh,
+.workspace .hint {
+  border: 1px solid #90bdff4d;
+  color: var(--sky);
+  padding: 8px 13px;
+  border-radius: 22px;
+  font-size: 13px;
+}
+.workspace .hint {
+  margin-bottom: 14px;
+}
+.bulk-select {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  overflow: auto;
+  padding: 8px 0;
+}
+.bulk-select {
+  padding: 9px 18px;
+  font-size: 13px;
+  background: #579bff15;
+}
+.bulk-select button {
+  padding: 7px 12px;
+  background: #448cff19;
+  border: 1px solid #90bdff42;
+  border-radius: 22px;
+  color: var(--sky);
+}
+.workspace dialog:has(.management) {
+  width: min(580px, 94vw);
+}
+.workspace #detail:has(.management) {
+  max-height: 64vh;
+  scrollbar-width: thin;
+}
+.management {
+  padding: 5px;
+  white-space: normal;
+}
+.management .tools,
+.management .form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.tools button {
+  padding: 14px 12px;
+  border: 1px solid #91bbff36;
+  border-radius: 15px;
+  justify-content: start;
+  text-align: left;
+  background: linear-gradient(130deg, #97cfff18, #4780cc0f);
+  box-shadow: inset 0 1px 0 #f1faff20;
+}
+.tools svg {
+  color: var(--sky);
+  width: 19px;
+}
+.management label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+.management label.check {
+  display: flex;
+  gap: 0;
+  align-items: center;
+  cursor: pointer;
+}
+.management :is(input:not([type="checkbox"]), textarea, select) {
+  background: var(--bg);
+  color: var(--fg);
+  padding: 9px 11px;
+  font: inherit;
+  width: 100%;
+  border: 1px solid #8fc1ff49;
+  border-radius: 10px;
+  height: auto;
+  resize: vertical;
+}
+.management [role="alert"] {
+  color: var(--amber);
+}
+.management li {
+  padding: 6px;
+  overflow-wrap: anywhere;
+}
+.management pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.management .action {
+  margin: 0 0 12px;
+}
+@media (max-width: 550px) {
+  .management .tools,
+  .management .form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.workspace .brand span {
+  white-space: nowrap;
+}
+@media (min-width: 941px) and (max-width: 1120px) {
+  .workspace .brand {
+    gap: 7px;
+    padding-inline: 0;
+    font-size: 19px;
+  }
+}
+.look {
+  display: grid;
+  gap: 8px;
+}
+.look button {
+  justify-content: start;
+  padding: 12px;
+  background: #5789cd17;
+}
+.palettes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.look .palettes button {
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 6px 9px;
+  font-size: 13px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.look .palettes [aria-pressed="true"] {
+  border-color: var(--sky);
+  background: #4d8efe26;
+}
+.palettes i {
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  width: 100%;
+  height: 43px;
+  color: white;
+  box-shadow: inset 0 1px 2px #ffffff42;
+}
+.swatch-midnight {
+  background: linear-gradient(150deg, #06070a 40%, #1f325b 73%, #100e20);
+}
+.swatch-blue {
+  background: linear-gradient(150deg, #0b1429, #28509b);
+}
+.palettes .swatch-light {
+  background: linear-gradient(150deg, #fafcff, #c3dfff);
+  color: #144e94;
+}
+.look .glass-toggle i {
+  margin-left: auto;
+}
+.workspace .menu-head,
+.suggestions,
+.extra-host {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.workspace .menu-head {
+  justify-content: space-between;
+  color: var(--sky);
+  border-bottom: 1px solid #91bbff36;
+  padding: 0 0 10px;
+}
+.management h3 {
+  margin: 14px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.tools button small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.tools small.warning {
+  color: var(--amber);
+}
+.tools button svg {
+  flex-shrink: 0;
+}
+.management .tools button {
+  padding: 10px 12px;
+  gap: 10px;
+  border-radius: 12px;
+  line-height: 1.35;
+}
+.management .advanced {
+  border-top: 1px solid #91bbff36;
+  margin: 15px 0;
+}
+.advanced summary {
+  cursor: pointer;
+  padding: 12px 0 4px;
+  color: var(--sky);
+  font-weight: 550;
+}
+.advanced[open] summary {
+  margin-bottom: 10px;
+}
+.management .advice,
+.suggestions {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.management .advice code,
+.suggestions code {
+  color: var(--sky);
+  overflow-wrap: anywhere;
+}
+.suggestions {
+  margin: 0 0 18px;
+  font-size: 12px;
+}
+.suggestions code {
+  padding: 4px 8px;
+  background: #497dff1a;
+  border: 1px solid #679bff42;
+  border-radius: 6px;
+}
+.management .extra-host input {
+  flex: 1;
+}
+.management .extra-host button {
+  margin: 0;
+}
+#buttons .back {
+  margin-right: auto;
+}
+.workspace dialog.tour[open] {
+  margin: 0;
+  position: fixed;
+  inset: auto;
+  overflow: visible;
+  width: min(410px, calc(100vw - 28px));
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid #80baff85;
+  border-radius: 23px;
+  padding: 22px;
+  animation: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow:
+    0 15px 64px #01081777,
+    inset 0 1px 2px #b1dbff3f;
+  isolation: isolate;
+}
+.workspace dialog.tour::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.tour .spot {
+  position: fixed;
+  pointer-events: none;
+  border-radius: 20px;
+  box-shadow:
+    0 0 0 2px #74beff,
+    0 0 0 120vmax #01091caa;
+  z-index: -1;
+}
+.tour-head,
+.tour-actions,
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.tour-head {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sky);
+  margin-bottom: 12px;
+}
+.tour-head span {
+  margin-left: auto;
+  color: var(--muted);
+}
+.workspace .tour h2 {
+  font-size: 21px;
+}
+.tour p {
+  margin: 8px 0 18px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.steps {
+  gap: 5px;
+  margin-bottom: 19px;
+}
+.steps i {
+  height: 3px;
+  flex: 1;
+  background: var(--edge);
+  border-radius: 3px;
+}
+.steps .done {
+  background: #509aff;
+}
+.tour-actions {
+  justify-content: end;
+  flex-wrap: wrap;
+}
+.tour-actions button {
+  font-size: 13px;
+  padding: 8px;
+  gap: 5px;
+}
+.tour-actions button:first-child {
+  margin-right: auto;
+  color: var(--muted);
+}
+.tour .tour-actions .metal {
+  padding: 9px 14px;
+}
+
+.workspace dialog:has(.help-guide) {
+  width: min(580px, 94vw);
+}
+.workspace #detail:has(.help-guide) {
+  max-height: 65dvh;
+  scrollbar-width: thin;
+}
+.help-guide {
+  padding: 3px;
+  white-space: normal;
+}
+.help-guide p {
+  color: var(--muted);
+}
+.guide-topic,
+.inline-guide,
+.guide-setup {
+  background: var(--lift);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  margin-bottom: 9px;
+}
+.guide-setup {
+  padding: 12px;
+}
+.guide-topic:has([aria-expanded="true"]),
+.inline-guide:has([aria-expanded="true"]) {
+  border-color: #72adff80;
+}
+.guide-topic .guide-heading,
+.inline-guide .guide-heading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 15px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 13px;
+}
+.guide-heading svg,
+.guide-replay,
+.inline-guide .guide-heading,
+.tour-help {
+  color: var(--sky);
+}
+.guide-heading svg:last-child {
+  margin-left: auto;
+}
+.guide-topic .metal {
+  margin: 0 12px 14px;
+}
+.guide-replay {
+  margin-top: 5px;
+}
+.guide-steps {
+  counter-reset: guide;
+  list-style: none;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted);
+  padding: 0 16px;
+  margin: 0 0 14px;
+}
+.guide-steps li,
+.management .guide-steps li {
+  position: relative;
+  padding: 0 0 0 33px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.guide-steps li::before {
+  counter-increment: guide;
+  content: counter(guide);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-weight: 650;
+  font-size: 12px;
+  color: var(--sky);
+  background: #4787fa24;
+}
+.guide-steps b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.guide-steps strong {
+  color: var(--amber);
+}
+.guide-steps code {
+  color: var(--sky);
+  font-size: 13px;
+}
+.guide-steps pre {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  margin: 9px 0;
+}
+.inline-guide {
+  margin-bottom: 14px;
+}
+.inline-guide .guide-heading {
+  font-size: 13px;
+  text-align: left;
+  padding: 10px 12px;
+}
+.advanced summary::-webkit-details-marker {
+  display: none;
+}
+.advanced summary {
+  list-style: none;
+}
+.advanced summary::after {
+  content: "Mostrar";
+  float: right;
+  color: var(--muted);
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 450;
+}
+.advanced[open] summary::after {
+  content: "Ocultar";
+}
+.tour .tour-help {
+  font-size: 13px;
+  margin: 0 0 12px;
+  padding: 0 4px;
+}
+.tour #tour-desc {
+  margin-bottom: 5px;
+}
+.endpoints {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 14px;
+  font-size: 13px;
+  background: var(--lift);
+  border-radius: 11px;
+  padding: 12px;
+}
+.endpoints dt {
+  color: var(--muted);
+}
+.endpoints dd {
+  margin: 0;
+  font-family: monospace;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 691px) {
+  td .action {
+    width: 93px;
+    gap: 5px;
+  }
+  th:last-child,
+  td:last-child {
+    width: 117px;
+  }
+}
+@media (max-width: 690px) {
+  td .action svg {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .tour-actions button,
+  .tour .tour-actions .metal {
+    padding: 7px 5px;
+    font-size: 12px;
+  }
+  .tour-actions {
+    gap: 4px;
+  }
+  .help-guide .guide-steps,
+  .management .guide-steps {
+    padding: 0 10px;
+  }
+  .guide-topic .metal {
+    font-size: 12px;
+    padding: 0 10px;
+  }
+  .advanced summary::after {
+    display: none;
+  }
+}
+
+td .tunnel-address {
+  padding: 0;
+  width: 29px;
+  min-height: 28px;
+  margin-left: 6px;
+  vertical-align: middle;
+  color: var(--sky);
+  background: var(--lift);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+td .tunnel-address:enabled:hover {
+  border-color: var(--sky);
+}
+td:has(.tunnel-address) .detail-link {
+  max-width: calc(100% - 65px);
+}
+.workspace #detail:has(.local-endpoint) {
+  max-height: 64dvh;
+}
+.local-endpoint {
+  display: grid;
+  gap: 14px;
+  white-space: normal;
+  padding: 3px;
+}
+#detail .local-endpoint p {
+  font-size: 13px;
+  margin: 0;
+  color: var(--muted);
+}
+.local-endpoint b {
+  color: var(--fg);
+  font-size: 14px;
+}
+.local-endpoint .endpoint-tabs {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr 1fr;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  padding: 4px;
+  border-radius: 12px;
+}
+.endpoint-tabs button {
+  font-size: 13px;
+  color: var(--muted);
+  gap: 5px;
+  padding: 0 3px;
+}
+.endpoint-tabs button[aria-pressed="true"] {
+  color: var(--sky);
+  background: #4787fa24;
+  box-shadow: inset 0 0 0 1px #74beff42;
+}
+.local-endpoint label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.local-endpoint input,
+.endpoint-preview {
+  background: var(--bg);
+  color: var(--fg);
+  padding: 11px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  font:
+    14px/1.5 Consolas,
+    monospace;
+}
+.endpoint-preview {
+  color: var(--sky);
+  background: var(--lift);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.endpoint-actions {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.endpoint-actions button {
+  flex: auto;
+  font-size: 13px;
+}
+#detail .local-endpoint [role="alert"] {
+  color: var(--amber);
+}
+#detail .local-endpoint [role="status"] {
+  color: var(--green);
+}
+@media (max-width: 465px) {
+  td:has(.tunnel-address) .detail-link {
+    max-width: calc(100% - 54px);
+  }
+  td .tunnel-address {
+    margin-left: 3px;
+    width: 26px;
+  }
+  .endpoint-tabs button {
+    font-size: 12px;
+  }
+  .endpoint-tabs svg {
+    display: none;
+  }
+}
+
+.assisted {
+  font-weight: 550;
+  color: var(--sky);
+  border-right: 1px solid var(--edge);
+  margin-right: 10px;
+  padding-right: 10px;
+}
+@media (max-width: 500px) {
+  .assisted {
+    display: block;
+    border-right: 0;
+  }
+}

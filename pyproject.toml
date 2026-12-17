@@ -1,0 +1,83 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tnlx"
+version = "1.3.0"
+description = "SSH Tunnel Manager — GUI and CLI for managing SSH port-forwarding tunnels from a CSV config file"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Joao Silva" },
+]
+keywords = ["ssh", "tunnel", "port-forwarding", "gui", "cli", "devops", "networking"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+    "Environment :: X11 Applications",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Topic :: Internet",
+    "Topic :: System :: Networking",
+    "Topic :: Utilities",
+    "Natural Language :: Portuguese",
+]
+dependencies = [
+    "customtkinter>=5.2.0",
+    "psutil>=5.9",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "ruff>=0.4",
+]
+build = [
+    "pyinstaller>=6.0",
+]
+mcp = [
+    "mcp>=1.12,<2",
+]
+web = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "jinja2>=3.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/joaomarcosjmos/tnlx"
+Repository = "https://github.com/joaomarcosjmos/tnlx"
+Issues = "https://github.com/joaomarcosjmos/tnlx/issues"
+
+[project.scripts]
+tnlx = "tnlx.cli:main"
+tnlx-gui = "tnlx.main_window:main"
+tnlx-mcp = "tnlx.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tnlx = ["*.png", "*.svg"]
+"tnlx.web" = ["templates/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+ignore = ["E501"]

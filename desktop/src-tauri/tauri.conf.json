@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TN-LX Desktop",
+  "version": "1.3.0",
+  "identifier": "dev.tnlx.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{
+      "label": "main", "title": "TN-LX Desktop", "width": 1360, "height": 915,
+      "minWidth": 740, "minHeight": 550, "center": true
+    }],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'none'; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "externalBin": ["binaries/tnlx-engine"],
+    "icon": ["icons/icon.png","icons/icon.ico","icons/icon.icns"],
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  }
+}

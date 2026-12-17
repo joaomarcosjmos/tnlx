@@ -1,0 +1,44 @@
+import hashlib
+import io
+import zipfile
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from tnlx import updates
+
+
+def test_signed_cache_offline_and_tampering(tmp_path, monkeypatch):
+    key = Ed25519PrivateKey.generate()
+    monkeypatch.setattr(updates, "PUBLIC", key.public_key().public_bytes_raw().hex())
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("__main__.py", "")
+        archive.writestr("ui/index.html", "test")
+    app = buf.getvalue()
+    def manifest(version):
+        message = b"tnlx-v1 " + version + b" " + hashlib.sha256(app).hexdigest().encode()
+        return message + b" " + key.sign(message).hex().encode()
+
+    def fetch(url, limit):
+        assert url.startswith("https://github.com/joaomarcosjmos/tnlx/releases/")
+        return release if url.endswith(".sig") else payload
+
+    release, payload = manifest(b"1.4.0"), app
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    for name in ("app_config.json", "tuneis.csv", "tuneis.local.csv"):
+        (profile / name).write_bytes(b"personal")
+    cache = tmp_path / "cache"
+    chosen = updates.select(cache, fetch)
+    assert chosen.read_bytes() == app
+    assert updates.select(cache, None) == chosen
+    release = manifest(b"1.3.1")
+    assert updates.select(cache, fetch) == chosen
+    release = manifest(b"1.5.0").replace(b"1.5.", b"1.6.")
+    assert updates.select(cache, fetch) == chosen
+    release, payload = manifest(b"1.5.0"), b"bad"
+    assert updates.select(cache, fetch) == chosen
+    assert updates.select(cache, lambda *_: b"bad") == chosen
+    chosen.write_bytes(b"modified")
+    assert updates.select(cache, None) is None
+    assert all(f.read_bytes() == b"personal" for f in profile.iterdir())
