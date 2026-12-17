@@ -72,18 +72,60 @@ const setup = [
     "Depois de abrir o perfil, configura o acesso SSH em Gestão. Volta a este tour para conhecer os filtros e as ações da lista.",
   ],
 ];
+function updateSteps(ready: boolean) {
+  const management = '[aria-label="Gestão"]';
+  return [
+    [
+      ".brand",
+      "Verifica a versão",
+      ready
+        ? "A versão aparece junto ao logótipo. Em Gestão, abre Aplicação TN-LX e escolhe Verificar versão. A consulta automática ocorre a cada 15 minutos e ao regressar, se passaram pelo menos 5 minutos."
+        : "A versão aparece junto ao logótipo. Abre o teu perfil ou cria uma configuração para aceder a Gestão. Em Aplicação TN-LX, escolhe Verificar versão.",
+    ],
+    [
+      ".brand",
+      "Quando aparecer Update",
+      "Após a verificação, clica em Update ao lado da versão ou em Atualizar agora no aviso. Revê as ligações ativas antes de confirmar o reinício. Se escolheres Mais tarde, o lançador atualiza na próxima abertura.",
+    ],
+    [
+      ".brand",
+      "Prepara o OneDrive",
+      "Abre a pasta partilhada no OneDrive. Adiciona um atalho, se disponível, e confirma que catalogo.tnlx aparece no Explorador ou no Finder. Se só tiveres acesso pelo navegador, pede ao responsável uma cópia assinada.",
+    ],
+    [
+      management,
+      "Associa a pasta",
+      "Em Gestão, abre Catálogo privado e seleciona Procurar no OneDrive. Confere a conta e a pasta. Se necessário, usa Escolher pasta. Uma cópia manual só recebe novidades quando substituíres o ficheiro por uma versão mais recente.",
+    ],
+    [
+      management,
+      "Confirma a origem",
+      "Confere a impressão digital com o responsável por outro canal. Se coincidir, revê as alterações e usa Configurar e adicionar ou Configurar catálogo. Se escolheste a pasta manualmente, usa Confirmar chave.",
+    ],
+    [
+      management,
+      "Mantém o catálogo atualizado",
+      "Com a lista aberta, o TN-LX verifica o ficheiro a cada minuto. Para consultar já, usa Verificar agora. Quando houver novidades, escolhe Ver alterações e depois Adicionar. Os túneis existentes são preservados e os conflitos ficam pendentes.",
+    ],
+  ];
+}
+
 export function Tour({
   dismiss,
   help,
   ready,
   empty,
+  updates = false,
+  manage,
 }: {
+  updates?: boolean;
+  manage?: () => void;
   dismiss: () => void;
   help: () => void;
   ready: boolean;
   empty: boolean;
 }) {
-  const list = !ready
+  const list = updates ? updateSteps(ready) : !ready
     ? setup
     : empty
       ? [
@@ -99,7 +141,7 @@ export function Tour({
   const [selector, title, copy] = list[index];
   const ref = useRef<HTMLDialogElement>(null);
   const last = index === list.length - 1;
-  const next = () => (last ? dismiss() : setIndex(index + 1));
+  const next = () => (last ? (manage ?? dismiss)() : setIndex(index + 1));
   const previous = () => setIndex(Math.max(0, index - 1));
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -153,7 +195,7 @@ export function Tour({
       window.removeEventListener("resize", position);
       window.removeEventListener("scroll", position, true);
     };
-  }, [selector]);
+  }, [selector, index]);
   return (
     <dialog
       className="tour"
@@ -172,7 +214,7 @@ export function Tour({
       <span className="spot" aria-hidden="true" />
       <section className="tour-head">
         <Map size={18} />
-        Tour guiado
+        {updates ? "Atualizações e catálogo" : "Tour guiado"}
         <span>
           {index + 1} de {list.length}
         </span>
@@ -181,24 +223,26 @@ export function Tour({
         <h2 id="tour-title">{title}</h2>
         <p id="tour-desc">{copy}</p>
       </section>
-      <button className="tour-help" onClick={help}>
-        <BookOpen size={15} />
-        Abrir guia rápido
-      </button>
+      {!updates && (
+        <button className="tour-help" onClick={help}>
+          <BookOpen size={15} />
+          Abrir guia rápido
+        </button>
+      )}
       <section className="steps">
-        {list.map(([id], i) => (
+        {list.map(([, id], i) => (
           <i key={id} className={index >= i ? "done" : ""} />
         ))}
       </section>
       <section className="tour-actions">
-        <button onClick={dismiss}>Saltar tour</button>
+        <button onClick={dismiss}>{updates ? "Sair do tour" : "Saltar tour"}</button>
         {index > 0 && (
           <button aria-label="Anterior" onClick={previous}>
             Anterior
           </button>
         )}
         <button className="metal" onClick={next}>
-          {last ? "Concluir" : "Seguinte"}
+          {last ? (manage ? "Abrir Gestão" : "Concluir") : "Seguinte"}
           {last && <Check size={16} />}
         </button>
       </section>

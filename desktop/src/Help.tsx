@@ -2,12 +2,15 @@ import React, { useState } from "react";
 import {
   BookOpen,
   Cable,
+  RefreshCw,
   Minus,
   FileJson,
   FolderOpen,
   KeyRound,
   Plus,
 } from "lucide-react";
+import { Tour } from "./Tour";
+import { localRequest } from "./local";
 import { Dialog } from "./TunnelActions";
 
 export const example = JSON.stringify(
@@ -196,9 +199,23 @@ export function Help({
   busy: boolean;
   close: () => void;
   replay: () => void;
-  start: (topic: Topic | "initialize") => void;
+  start: (topic: Topic | "initialize" | "menu") => void;
 }) {
   const [active, setActive] = useState<Topic>();
+  const [updating, setUpdating] = useState(false);
+  if (updating) {
+    const back = () => setUpdating(false);
+    return (
+      <Tour
+        ready={ready}
+        empty={false}
+        updates
+        dismiss={back}
+        help={back}
+        manage={ready && !busy ? () => start("menu") : undefined}
+      />
+    );
+  }
   return (
     <Dialog title="Guia rápido" close={close}>
       <section className="help-guide">
@@ -221,6 +238,15 @@ export function Help({
                 Criar configuração vazia
               </button>
             )}
+          </section>
+        )}
+        {localRequest && (
+          <section className="guide-topic">
+            <button className="guide-heading" onClick={() => setUpdating(true)}>
+              <RefreshCw size={18} />
+              Atualizações e catálogo
+              <span className="guide-tour-label">Tour</span>
+            </button>
           </section>
         )}
         {topics.map(([id, label, action, Icon]) => {
