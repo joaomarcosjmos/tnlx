@@ -259,7 +259,10 @@ def test_preserve_private_settings_when_editing_web(profile, tmp_path):
 )
 def test_aliases_protect_stored_names(monkeypatch, protected, stored):
     monkeypatch.setenv("TNLX_MCP_BLOCK_GROUPS", protected)
-    assert server._is_group_blocked(stored + "/db")
+    for tool in (server.tunnel_up, server.tunnel_down):
+        blocked = tool(stored + "/db")
+        assert blocked["_exit_code"] == 5
+        assert blocked["result"]["error"] == "group_blocked"
     assert (
         server.config_prepare({"jump_hosts": {stored: "gw"}})["result"]["error"] == "group_blocked"
     )

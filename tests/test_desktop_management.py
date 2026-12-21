@@ -109,8 +109,8 @@ def test_reconnect_only_owned_after_backoff(s, monkeypatch):
     monkeypatch.setattr("tnlx.desktop_management.monotonic", clock)
     start = Mock(return_value=(True, "", 101))
     monkeypatch.setattr(Tunnel, "start_detached", start)
-    monkeypatch.setattr("tnlx.desktop_actions.doctor._probe_port_locally", lambda port: False)
-    monkeypatch.setattr("tnlx.desktop_actions.doctor.check_ssh_binary", lambda: {"severity": "ok"})
+    monkeypatch.setattr("tnlx.doctor._probe_port_locally", lambda port: False)
+    monkeypatch.setattr("tnlx.doctor.check_ssh_binary", lambda: {"severity": "ok"})
     req = dict(targets=[dict(group="LAB", service="api")], revision=send(s)["revision"])
     assert send(s, "up", **req)["ok"]
     send(s)

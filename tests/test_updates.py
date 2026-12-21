@@ -71,3 +71,23 @@ def test_check_distinguishes_invalid_release_from_current(tmp_path):
     import pytest
     with pytest.raises(ValueError):
         updates.stage(tmp_path, lambda *_: b"bad", strict=True)
+
+
+def test_pilot_can_upgrade_to_first_stable_with_same_base_version(tmp_path, monkeypatch):
+    key = Ed25519PrivateKey.generate()
+    monkeypatch.setattr(updates, "PUBLIC", key.public_key().public_bytes_raw().hex())
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("__main__.py", "")
+        archive.writestr("ui/index.html", "test")
+    data = buf.getvalue()
+
+    def fetch(version):
+        message = b"tnlx-v1 " + version + b" " + hashlib.sha256(data).hexdigest().encode()
+        record = message + b" " + key.sign(message).hex().encode()
+        return lambda url, limit: record if url.endswith(".sig") else data
+
+    pilot = "1.4.5-rc.1"
+    assert updates.stage(tmp_path, fetch(b"1.4.4"), pilot, strict=True) is None
+    assert updates.stage(tmp_path, fetch(b"1.4.5"), pilot, strict=True) == "1.4.5"
+    assert updates.stage(tmp_path, None, "1.4.5", strict=True) is None

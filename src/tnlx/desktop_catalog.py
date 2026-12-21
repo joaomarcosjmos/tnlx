@@ -13,14 +13,13 @@ from tnlx.csv_io import (
     merge_overlay_rows,
     validate_tunnel_row,
 )
+from tnlx.domain.tunnels import tunnel_key
+
+key = tunnel_key
 
 
 class RequestError(Exception):
     """Only stable error codes cross the desktop boundary."""
-
-
-def key(row):
-    return row["group"], row["service"]
 
 
 @dataclass(frozen=True)

@@ -27,17 +27,23 @@ from pathlib import Path
 from typing import List, Optional
 
 from tnlx import state
-from tnlx.app_config import load_app_config, resolve_ssh_host
-from tnlx.constants import CSV_DEFAULT, SSH_HOST_DEFAULT
+from tnlx.app_config import load_app_config
+from tnlx.constants import CSV_DEFAULT
 from tnlx.csv_io import (
     default_local_overlay_path,
     load_document_rows,
-    load_tunnels_from_csv,
-    load_tunnels_layered,
     save_document_rows,
     validate_tunnel_row,
 )
-from tnlx.tunnel import Tunnel
+from tnlx.interfaces import tunnel_commands
+from tnlx.interfaces.tunnel_commands import (
+    EXIT_CONFIG as EXIT_CONFIG,
+    EXIT_NOT_FOUND as EXIT_NOT_FOUND,
+    EXIT_OK as EXIT_OK,
+    EXIT_PORT_BUSY as EXIT_PORT_BUSY,
+    EXIT_SSH_FAIL as EXIT_SSH_FAIL,
+    TunnelManager as TunnelManager,
+)
 
 
 # urlopen wrapped in a module-level alias so tests can monkeypatch it.
@@ -46,138 +52,11 @@ def _urlopen(url: str, timeout: float = 10.0):
     return _real_urlopen(url, timeout=timeout)
 
 
-# ---------------------------------------------------------------------------
-# Exit codes (single source of truth — see PLAN.md T1.9)
-# ---------------------------------------------------------------------------
-EXIT_OK = 0
-EXIT_NOT_FOUND = 2  # also used for "not implemented" stubs until full impl lands
-EXIT_SSH_FAIL = 3
-EXIT_PORT_BUSY = 4
-EXIT_CONFIG = 5
-
-
 SUBCOMMANDS = {
     "list", "status", "up", "down", "which", "check", "doctor",
     "pull", "add", "remove", "export-skill", "wizard", "watch", "web",
     "apex-lint",
 }
-
-
-# ---------------------------------------------------------------------------
-# Manager (unchanged behaviour from the original TN-LX CLI)
-# ---------------------------------------------------------------------------
-class TunnelManager:
-    def __init__(
-        self,
-        csv_path: str,
-        local_csv_path: Optional[str] = None,
-    ):
-        self.csv_path = Path(csv_path)
-        # Per-user overlay discovery: explicit arg > sibling tuneis.local.csv > none.
-        if local_csv_path:
-            self.local_csv_path: Optional[Path] = Path(local_csv_path)
-        else:
-            candidate = default_local_overlay_path(str(self.csv_path))
-            self.local_csv_path = candidate if candidate.exists() else None
-
-        cfg = load_app_config()
-        self.ssh_host = cfg.get("ssh_host") or SSH_HOST_DEFAULT
-        self.ssh_identity_file = (cfg.get("ssh_identity_file") or "").strip() or None
-        self.tunnels: List[Tunnel] = []
-
-    def load_tunnels(
-        self, group: Optional[str] = None, service: Optional[str] = None
-    ) -> List[Tunnel]:
-        if self.local_csv_path is not None:
-            tunnels, err = load_tunnels_layered(
-                str(self.csv_path),
-                str(self.local_csv_path),
-                self.ssh_host,
-                self.ssh_identity_file,
-            )
-        else:
-            tunnels, err = load_tunnels_from_csv(
-                str(self.csv_path),
-                self.ssh_host,
-                self.ssh_identity_file,
-            )
-        if err:
-            print(f"Error: {err}")
-            return []
-
-        out: List[Tunnel] = []
-        for t in tunnels:
-            if group and t.group != group:
-                continue
-            if service and t.service != service:
-                continue
-            out.append(t)
-        return out
-
-    def list_tunnels(
-        self, group: Optional[str] = None, service: Optional[str] = None
-    ):
-        tunnels = self.load_tunnels(group, service)
-        if not tunnels:
-            print("No tunnels found.")
-            return
-
-        print("\nAvailable tunnels:")
-        print("-" * 80)
-        current_group = None
-        for tunnel in tunnels:
-            if current_group != tunnel.group:
-                current_group = tunnel.group
-                print(f"\n[{current_group}]")
-            print(
-                f"  {tunnel.service:12} : localhost:{tunnel.local_port:6} -> "
-                f"{tunnel.remote_ip}:{tunnel.remote_port}"
-            )
-        print()
-
-    def list_tunnels_json(
-        self, group: Optional[str] = None, service: Optional[str] = None
-    ) -> List[dict]:
-        """Return tunnels as a JSON-serialisable list (LLM-friendly output)."""
-        tunnels = self.load_tunnels(group, service)
-        return [
-            {
-                "group": t.group,
-                "service": t.service,
-                "local_port": int(t.local_port),
-                "remote_ip": t.remote_ip,
-                "remote_port": int(t.remote_port),
-            }
-            for t in tunnels
-        ]
-
-    def start_tunnels(
-        self, group: Optional[str] = None, service: Optional[str] = None
-    ) -> bool:
-        tunnels = self.load_tunnels(group, service)
-        if not tunnels:
-            print("No tunnels found matching the criteria.")
-            return False
-
-        print(f"\nStarting {len(tunnels)} tunnel(s)...")
-        for tunnel in tunnels:
-            print(f"  - {tunnel}")
-            ok, msg = tunnel.start()
-            if ok:
-                self.tunnels.append(tunnel)
-            else:
-                print(f"    Failed to start: {msg}")
-
-        if self.tunnels:
-            print(f"\n{len(self.tunnels)} tunnel(s) active.")
-            return True
-        return False
-
-    def stop_all(self):
-        for tunnel in self.tunnels:
-            tunnel.stop()
-        self.tunnels.clear()
-        print("\nAll tunnels stopped.")
 
 
 def signal_handler(signum, frame):
@@ -204,10 +83,10 @@ def cmd_list(args: argparse.Namespace) -> None:
 
 
 def cmd_status(args: argparse.Namespace) -> None:
-    manager = TunnelManager(args.file)
-    configured = manager.list_tunnels_json(args.group, args.name)
-    running = state.list_running_tunnels()
-    joined = state.match_against_config(configured, running)
+    result = tunnel_commands.status(args.file, args.group, args.name)
+    if result.diagnostic:
+        print(f"Error: {result.diagnostic}")
+    joined = result.payload
 
     if args.json_output:
         json.dump(joined, sys.stdout)
@@ -249,124 +128,37 @@ def _emit_json_and_exit(payload, exit_code: int = EXIT_OK) -> None:
         sys.exit(exit_code)
 
 
-def cmd_up(args: argparse.Namespace) -> None:
-    manager = TunnelManager(args.file)
-    app_cfg = load_app_config()
-    try:
-        configured = _resolve_target_tunnels(manager, args.target)
-    except ValueError as exc:
-        if args.json_output:
-            json.dump({"error": "invalid_target", "message": str(exc)}, sys.stdout)
-        else:
-            print(f"Invalid target: {exc}", file=sys.stderr)
-        sys.exit(EXIT_CONFIG)
-
-    if not configured:
-        payload = {"error": "target_not_found", "target": args.target}
-        if args.json_output:
-            json.dump(payload, sys.stdout)
+def _print_lifecycle(args, operation):
+    result = tunnel_commands.lifecycle(operation, args.file, args.target)
+    if result.diagnostic:
+        print(f"Error: {result.diagnostic}")
+    if args.json_output:
+        json.dump(result.payload, sys.stdout)
+    elif isinstance(result.payload, dict):
+        if result.payload["error"] == "invalid_target":
+            print(f"Invalid target: {result.payload['message']}", file=sys.stderr)
         else:
             print(f"Target not found: {args.target}", file=sys.stderr)
-        sys.exit(EXIT_NOT_FOUND)
-
-    running = state.list_running_tunnels()
-    joined = state.match_against_config(configured, running)
-    results: List[dict] = []
-    worst_exit = EXIT_OK
-
-    for item in joined:
-        if item["state"] == "up":
-            results.append({
-                **{k: item[k] for k in ("group", "service", "local_port")},
-                "action": "noop",
-                "reason": "already_up",
-                "pid": item["pid"],
-            })
-            continue
-        if item["state"] == "conflict":
-            results.append({
-                **{k: item[k] for k in ("group", "service", "local_port")},
-                "error": "port_in_use",
-                "port": item["local_port"],
-                "holder_pid": item["pid"],
-            })
-            worst_exit = EXIT_PORT_BUSY
-            continue
-
-        cfg = next(
-            c for c in configured
-            if c["group"] == item["group"] and c["service"] == item["service"]
-        )
-        tunnel = Tunnel(
-            group=cfg["group"],
-            service=cfg["service"],
-            local_port=str(cfg["local_port"]),
-            remote_ip=cfg["remote_ip"],
-            remote_port=str(cfg["remote_port"]),
-            ssh_host=resolve_ssh_host(cfg["group"], app_cfg),
-            ssh_identity_file=manager.ssh_identity_file,
-            ssh_agent=app_cfg.get("ssh_agent") is True,
-        )
-        from tnlx import sessions
-        ok, err, pid = sessions.start(tunnel, manager.csv_path, cfg)
-        if ok:
-            results.append({
-                **{k: cfg[k] for k in ("group", "service", "local_port")},
-                "action": "started",
-                "pid": pid,
-            })
-        else:
-            results.append({
-                **{k: cfg[k] for k in ("group", "service", "local_port")},
-                "action": "failed",
-                "error": err,
-            })
-            if worst_exit == EXIT_OK:
-                worst_exit = EXIT_SSH_FAIL
-
-    if args.json_output:
-        json.dump(results, sys.stdout)
     else:
-        for r in results:
-            tag = r.get("action") or r.get("error")
-            print(f"  {r['group']}/{r['service']:14} -> {tag} (pid={r.get('pid','-')})")
-    if worst_exit != EXIT_OK:
-        sys.exit(worst_exit)
+        for row in result.payload:
+            tag = row.get("action") or row.get("error")
+            if operation == "up":
+                print(f"  {row['group']}/{row['service']:14} -> {tag} (pid={row.get('pid','-')})")
+            else:
+                if row.get("reason"):
+                    tag += " (" + row["reason"] + ")"
+                pid = f" (pid={row['pid']})" if row.get("pid") else ""
+                print(f"  {row['group']}/{row['service']:14} -> {tag}{pid}")
+    if result.exit_code != EXIT_OK:
+        sys.exit(result.exit_code)
+
+
+def cmd_up(args: argparse.Namespace) -> None:
+    _print_lifecycle(args, "up")
 
 
 def cmd_down(args: argparse.Namespace) -> None:
-    manager = TunnelManager(args.file)
-    try:
-        configured = _resolve_target_tunnels(manager, args.target)
-    except ValueError as exc:
-        if args.json_output:
-            json.dump({"error": "invalid_target", "message": str(exc)}, sys.stdout)
-        else:
-            print(f"Invalid target: {exc}", file=sys.stderr)
-        sys.exit(EXIT_CONFIG)
-
-    if not configured:
-        payload = {"error": "target_not_found", "target": args.target}
-        if args.json_output:
-            json.dump(payload, sys.stdout)
-        else:
-            print(f"Target not found: {args.target}", file=sys.stderr)
-        sys.exit(EXIT_NOT_FOUND)
-
-    running = state.list_running_tunnels()
-    joined = state.match_against_config(configured, running)
-    from tnlx import sessions
-    results = [sessions.stop_result(manager.csv_path, item) for item in joined]
-
-    if args.json_output:
-        json.dump(results, sys.stdout)
-    else:
-        for r in results:
-            tag = r.get("action") or r.get("error")
-            if r.get("reason"):
-                tag += " (" + r["reason"] + ")"
-            pid_str = f" (pid={r['pid']})" if r.get("pid") else ""
-            print(f"  {r['group']}/{r['service']:14} -> {tag}{pid_str}")
+    _print_lifecycle(args, "down")
 
 
 def cmd_which(args: argparse.Namespace) -> None:

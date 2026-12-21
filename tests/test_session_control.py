@@ -17,8 +17,8 @@ def lab(tmp_path, monkeypatch):
         json.dumps({"ssh_host": "jump", "gui_auto_reconnect": True})
     )
     monkeypatch.setattr("tnlx.app_config.CONFIG_PATH", tmp_path / "app_config.json")
-    monkeypatch.setattr("tnlx.desktop_actions.doctor.check_ssh_binary", lambda: {"severity": "ok"})
-    monkeypatch.setattr("tnlx.desktop_actions.doctor._probe_port_locally", lambda port: False)
+    monkeypatch.setattr("tnlx.doctor.check_ssh_binary", lambda: {"severity": "ok"})
+    monkeypatch.setattr("tnlx.doctor._probe_port_locally", lambda port: False)
     proc = Mock(pid=4242)
     proc.username.return_value = "user"
     proc.create_time.return_value = 1
@@ -29,7 +29,7 @@ def lab(tmp_path, monkeypatch):
     proc.net_connections.return_value = [
         SimpleNamespace(status="LISTEN", laddr=SimpleNamespace(port=3123))
     ]
-    monkeypatch.setattr("tnlx.desktop_actions.psutil.Process", lambda *a: proc)
+    monkeypatch.setattr("tnlx.sessions.psutil.Process", lambda *a: proc)
     run = []
     monkeypatch.setattr(state, "list_running_tunnels", lambda: run)
     start = Mock(return_value=(True, "", 4242))
@@ -359,3 +359,175 @@ def test_ssh_failure_reports_only_specific_guidance(lab, error, reason):
     result = lab.s.dispatch(dict(op="up", **lab.req))["results"][0]
     assert result["reason"] == reason
     assert error not in json.dumps(result)
+
+
+@pytest.mark.parametrize(
+    ("origin", "destination"), [("cli", "desktop"), ("desktop", "mcp"), ("mcp", "cli")]
+)
+def test_tunnel_lifecycle_shared_by_cli_mcp_and_desktop(
+    lab, tmp_path, monkeypatch, capsys, origin, destination
+):
+    """Use the same existing profile and session record through each public entry."""
+    from pathlib import Path
+
+    pytest.importorskip("mcp")
+    from tnlx import mcp_server, sessions
+
+    monkeypatch.delenv("TNLX_MCP_BLOCK_GROUPS", raising=False)
+    monkeypatch.setattr(sessions, "port_busy", lambda port: False)
+    source = Path(lab.cli.file)
+    overlay = source.with_suffix(".local.csv")
+    overlay.write_text("LAB;db;3123;overlay.test;81\n", encoding="utf-8")
+    profile = tmp_path / "app_config.json"
+    key = tmp_path / "fixture.key"
+    key.touch()
+    profile.write_text(
+        json.dumps({
+            "ssh_host": "default.test",
+            "jump_hosts": {"LAB": "jump.test"},
+            "ssh_identity_file": str(key),
+            "ssh_agent": True,
+            "custom": {"keep": True},
+        }),
+        encoding="utf-8",
+    )
+    files = (profile, source, overlay)
+    before = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in files}
+    revision = lab.s.dispatch({"op": "snapshot"})["revision"]
+    lab.req["revision"] = revision
+
+    def start(tunnel):
+        assert tunnel.ssh_host == "jump.test"
+        assert tunnel.ssh_identity_file == str(key)
+        assert tunnel.ssh_agent is True
+        assert (tunnel.remote_ip, int(tunnel.remote_port)) == ("overlay.test", 81)
+        lab.proc.cmdline.return_value = tunnel._build_ssh_cmd()[0]
+        lab.run.append(dict(pid=4242, local_port=3123, remote_ip="overlay.test", remote_port=81))
+        return True, "", 4242
+
+    def start_detached(tunnel):
+        return lab.start(tunnel)
+
+    lab.start.side_effect = start
+    monkeypatch.setattr(Tunnel, "start_detached", start_detached)
+    lab.proc.terminate.side_effect = lab.run.clear
+
+    def cli_result(operation):
+        selector = ["--group", "LAB", "--name", "db"] if operation == "status" else ["LAB/db"]
+        assert cli.main([operation, "--file", str(source), "--json", *selector]) == cli.EXIT_OK
+        captured = capsys.readouterr()
+        assert captured.err == ""
+        return json.loads(captured.out)
+
+    def mcp_result(operation):
+        if operation == "status":
+            reply = mcp_server.tunnels_status(group="LAB", service="db", file=str(source))
+        else:
+            tool = mcp_server.tunnel_up if operation == "up" else mcp_server.tunnel_down
+            reply = tool(target="LAB/db", file=str(source))
+        assert reply["_exit_code"] == cli.EXIT_OK
+        return reply["result"]
+
+    def desktop_result(operation):
+        request = {"op": "snapshot"} if operation == "status" else dict(op=operation, **lab.req)
+        reply = lab.s.request(dict(v=1, id="lifecycle", **request))
+        assert reply["ok"]
+        if operation == "status":
+            return [row for row in reply["rows"] if row["service"] == "db"]
+        return reply["results"]
+
+    entries = {"cli": cli_result, "mcp": mcp_result, "desktop": desktop_result}
+
+    def assert_state(expected):
+        for entry in entries.values():
+            (row,) = entry("status")
+            assert (row["group"], row["service"], row["state"]) == ("LAB", "db", expected)
+            assert int(row["local_port"]) == 3123
+
+    assert_state("down")
+    assert entries[origin]("up")[0]["action"] == "started"
+    assert_state("up")
+    for entry in entries.values():
+        assert entry("up")[0]["action"] == "noop"
+    lab.start.assert_called_once()
+    assert entries[destination]("down")[0]["action"] == "stopped"
+    assert_state("down")
+    for entry in entries.values():
+        assert entry("down")[0]["action"] == "noop"
+    lab.proc.terminate.assert_called_once()
+    assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in files} == before
+
+
+@pytest.mark.parametrize("operation", ["tunnel_up", "tunnel_down"])
+@pytest.mark.parametrize("target", ["LAB", "lab/db"])
+def test_mcp_blocked_group_refuses_mutation_before_dispatch(lab, monkeypatch, operation, target):
+    pytest.importorskip("mcp")
+    from tnlx import mcp_server
+
+    monkeypatch.setenv("TNLX_MCP_BLOCK_GROUPS", " lab ")
+    invoke = Mock()
+    monkeypatch.setattr(mcp_server, "_invoke", invoke)
+    result = getattr(mcp_server, operation)(target=target, file=lab.cli.file)
+    assert result["_exit_code"] == cli.EXIT_CONFIG
+    assert result["result"]["error"] == "group_blocked"
+    assert result["result"]["target"] == target
+    invoke.assert_not_called()
+
+
+def test_cli_batch_preserves_partial_success_and_port_conflict_exit_code(lab, monkeypatch, capsys):
+    from tnlx import sessions
+
+    monkeypatch.setattr(sessions, "port_busy", lambda port: False)
+    lab.run.append(dict(pid=5151, local_port=3124, remote_ip="other.test", remote_port=80))
+    arguments = ["up", "LAB", "--file", lab.cli.file, "--json"]
+    with pytest.raises(SystemExit) as failure:
+        cli.main(arguments)
+    assert failure.value.code == cli.EXIT_PORT_BUSY
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert json.loads(captured.out) == [
+        dict(group="LAB", service="db", local_port=3123, action="started", pid=4242),
+        dict(group="LAB", service="api", local_port=3124, error="port_in_use",
+             port=3124, holder_pid=5151),
+    ]
+    lab.start.assert_called_once()
+    lab.proc.terminate.assert_not_called()
+
+
+def test_concurrent_batches_cannot_start_two_sessions_on_one_port(lab, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from tnlx import sessions
+    from tnlx.application import tunnels
+
+    original_inspect = tunnels.inspect_forwards
+    both_observed = Barrier(2)
+
+    def inspect(rows):
+        observed = original_inspect(rows)
+        both_observed.wait(timeout=5)
+        return observed
+
+    def start(tunnel):
+        lab.proc.cmdline.return_value = tunnel._build_ssh_cmd()[0]
+        lab.run.append(dict(pid=4242, local_port=3123, remote_ip=tunnel.remote_ip, remote_port=80))
+        lab.start()
+        return True, "", 4242
+
+    monkeypatch.setattr(tunnels, "inspect_forwards", inspect)
+    monkeypatch.setattr(sessions, "port_busy", lambda port: False)
+    monkeypatch.setattr(Tunnel, "start_detached", start)
+    config = {"ssh_host": "jump.test", "ssh_agent": False}
+
+    def run(service):
+        row = dict(group="LAB", service=service, local_port=3123, remote_ip=service, remote_port=80)
+        return tunnels.start_batch([row], source=lab.cli.file, config=config)[0]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(run, ("one.test", "two.test")))
+
+    assert sorted(result["action"] for result in results) == ["failed", "started"]
+    assert next(result["error"] for result in results if result["action"] == "failed") == "conflict"
+    lab.start.assert_called_once()
+    lab.proc.terminate.assert_not_called()

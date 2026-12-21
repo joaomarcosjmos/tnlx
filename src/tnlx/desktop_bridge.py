@@ -10,7 +10,8 @@ import psutil
 
 from tnlx.app_config import resolve_ssh_host
 from tnlx.constants import DATA_DIR
-from tnlx.desktop_actions import diagnose, instance_id, observe, open_tunnel, operate
+from tnlx.application.tunnels import observe
+from tnlx.desktop_actions import diagnose, instance_id, open_tunnel, operate
 from tnlx.desktop_catalog import RequestError, key, read_catalog
 from tnlx.desktop_management import (
     Reconnect,

@@ -93,7 +93,7 @@ def test_actions(session, monkeypatch):
     proc.cmdline.return_value = Tunnel(
         "LAB", "db", "3333", "overlay", "23", "jump"
     )._build_ssh_cmd()[0]
-    monkeypatch.setattr("tnlx.desktop_actions.psutil.Process", lambda *a: proc)
+    monkeypatch.setattr("tnlx.sessions.psutil.Process", lambda *a: proc)
     started = []
 
     def start(t):
@@ -101,8 +101,8 @@ def test_actions(session, monkeypatch):
         return True, "", 187
 
     monkeypatch.setattr(Tunnel, "start_detached", start)
-    monkeypatch.setattr("tnlx.desktop_actions.doctor._probe_port_locally", lambda port: False)
-    monkeypatch.setattr("tnlx.desktop_actions.doctor.check_ssh_binary", lambda: {"severity": "ok"})
+    monkeypatch.setattr("tnlx.doctor._probe_port_locally", lambda port: False)
+    monkeypatch.setattr("tnlx.doctor.check_ssh_binary", lambda: {"severity": "ok"})
     snap = send(session)
     req = dict(targets=[dict(group="LAB", service="db")], revision=snap["revision"])
     assert send(session, "up", **req)["results"][0]["action"] == "started"

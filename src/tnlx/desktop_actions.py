@@ -1,74 +1,13 @@
-"""Reconcile against live SSH processes before each operation."""
+"""Adapt tunnel operations and browser actions to the Desktop contract."""
 
 import hashlib
-import os
 import re
 import webbrowser
-from pathlib import Path
 
-import psutil
-
-from tnlx import doctor, sessions, state
+from tnlx import doctor
 from tnlx.app_config import resolve_ssh_host
+from tnlx.application.tunnels import observe, operation_state, start_tunnel, stop_tunnel
 from tnlx.desktop_catalog import RequestError, key
-from tnlx.tunnel import Tunnel
-
-
-def suggest_port(port, reserved):
-    for offset in range(1, 129):
-        candidate = 1024 + (max(port, 1023) + offset - 1024) % (65536 - 1024)
-        if candidate not in reserved and not sessions.port_busy(candidate):
-            reserved.add(candidate)
-            return str(candidate)
-    return None
-
-
-def observe(rows, source=None, *, configured=None):
-    running = state.list_running_tunnels()
-    live = state.match_against_config([r for r in rows if not r["invalid"]], running)
-    by_key = {key(row): row for row in live}
-    by_port = {}
-    for entry in rows if configured is None else configured:
-        if not entry["invalid"]:
-            by_port.setdefault(int(entry["local_port"]), []).append(entry)
-    reserved = set(by_port) | {int(p["local_port"]) for p in running}
-    seen = {}
-    result = []
-    for row in rows:
-        flags = {}
-        item = by_key.get(key(row))
-        status = "invalid" if not item else item["state"]
-        if status == "up":
-            matching = [p for p in running if p["local_port"] == int(row["local_port"])]
-            if len(matching) != 1:
-                status = "conflict"
-            else:
-                try:
-                    proc = psutil.Process(item["pid"])
-                    seen[key(row)] = sessions.identity(proc)
-                    if source is not None:
-                        flags = sessions.describe(proc, source, row)
-                except (psutil.Error, OSError):
-                    status = "unknown"
-        if status == "conflict":
-            flags["port_issue"] = "ssh"
-        elif status == "down":
-            port = int(row["local_port"])
-            peers = by_port[port]
-            if sessions.port_busy(port):
-                status = "conflict"
-                flags["port_issue"] = "occupied"
-            elif len(peers) > 1:
-                status = "conflict"
-                flags["port_issue"] = "duplicate"
-                peer = next(p for p in peers if key(p) != key(row))
-                flags["port_peer"] = " / ".join(key(peer))
-        if status == "conflict" and source is not None:
-            suggestion = suggest_port(int(row["local_port"]), reserved)
-            if suggestion:
-                flags["suggested_port"] = suggestion
-        result.append({k: v for k, v in row.items() if k != "invalid"} | {"state": status} | flags)
-    return result, seen
 
 
 def instance_id(identity):
@@ -122,50 +61,25 @@ def check(port):
 
 
 def operate(op, catalog, row, expected, *, retry=None, remember=None):
-    live, _ = observe([row], configured=catalog.rows)
-    status = live[0]["state"]
-    if status in ("invalid", "conflict", "unknown"):
-        return "skipped", status
-    if op == "check":
-        return check(row["local_port"])
+    if op == "up":
+        return start_tunnel(
+            row,
+            source=catalog.source,
+            configured=catalog.rows,
+            config=catalog.cfg,
+            retry=retry,
+            remember=remember,
+        )
     if op == "down":
-        action, reason = sessions.stop(catalog.source, row, expected, require_instance=True)
-        return action, None if action == "noop" else reason
-    if op == "up" and status == "up":
-        return "noop", None
-    host = resolve_ssh_host(row["group"], catalog.cfg)
-    identity_file = catalog.cfg.get("ssh_identity_file") or None
-    if not host or host.startswith("-") or any(c.isspace() for c in host):
-        return "failed", "host"
-    tunnel = Tunnel(
-        *key(row), row["local_port"], row["remote_ip"], row["remote_port"], host, identity_file,
-        ssh_agent=catalog.cfg["ssh_agent"],
-    )
-    if identity_file:
-        path = Path(identity_file).expanduser()
-        if not path.is_absolute() or not path.is_file() or not os.access(path, os.R_OK):
-            return "failed", "identity"
-    if doctor.check_ssh_binary()["severity"] != "ok":
-        return "failed", "binary"
-    ok, error, _ = sessions.start(tunnel, catalog.source, row, retry=retry, remember=remember)
-    if ok:
-        return "started", None
-    if error in ("cancelled", "conflict"):
-        return "skipped", error
-    message = error.lower()
-    for marker, reason in (
-        ("identification has changed", "host_changed"),
-        ("host key verification failed", "host_unverified"),
-        ("bad permissions", "key_permissions"),
-        ("unprotected private key file", "key_permissions"),
-        ("invalid format", "key_format"),
-        ("agent refused operation", "agent_refused"),
-        ("too many authentication failures", "too_many_keys"),
-        ("permission denied", "auth"),
-    ):
-        if marker in message:
-            return "failed", reason
-    return "failed", "ssh"
+        return stop_tunnel(
+            row, source=catalog.source, configured=catalog.rows, expected=expected
+        )
+    if op == "check":
+        status = operation_state(row, catalog.rows)
+        if status in ("invalid", "conflict", "unknown"):
+            return "skipped", status
+        return check(row["local_port"])
+    raise ValueError("Invalid tunnel operation")
 
 
 def diagnose(catalog):

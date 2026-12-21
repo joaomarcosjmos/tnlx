@@ -213,3 +213,58 @@ class TestNewTools:
         monkeypatch.setattr(state, "list_running_tunnels", lambda: [])
         result = mcp_server.tunnel_up(target="DEV/ghost", file=str(shared))
         assert result["result"].get("error") != "group_blocked"
+
+
+def test_lifecycle_tools_use_structured_results_without_cli_dispatch(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    shared = tmp_path / "tuneis.csv"
+    _write_csv(shared, ["LAB;api;3123;api.test;443"])
+    monkeypatch.setattr(state, "list_running_tunnels", lambda: [])
+    monkeypatch.delenv("TNLX_MCP_BLOCK_GROUPS", raising=False)
+    dispatch = Mock(side_effect=AssertionError("lifecycle tools must not call CLI handlers"))
+    monkeypatch.setattr(mcp_server, "_invoke", dispatch)
+
+    status = mcp_server.tunnels_status(service="api", file=str(shared))
+    assert status["_exit_code"] == 0
+    assert status["result"][0]["state"] == "down"
+    assert mcp_server.tunnel_up("LAB/missing", file=str(shared)) == {
+        "_exit_code": 2,
+        "result": {"error": "target_not_found", "target": "LAB/missing"},
+    }
+    stopped = mcp_server.tunnel_down("LAB/api", file=str(shared))
+    assert stopped["_exit_code"] == 0
+    assert stopped["result"][0]["action"] == "noop"
+    dispatch.assert_not_called()
+
+
+def test_lifecycle_tools_preserve_csv_read_error_envelope(tmp_path):
+    missing = tmp_path / "missing.csv"
+    status = mcp_server.tunnels_status(file=str(missing))
+    assert status == {
+        "_exit_code": 0,
+        "_raw": f"Error: Arquivo não encontrado:\n{missing}\n[]",
+    }
+
+
+@pytest.mark.parametrize("operation", ["tunnel_up", "tunnel_down"])
+def test_lifecycle_rejects_batch_when_resolved_rows_include_blocked_group(
+    tmp_path, monkeypatch, operation
+):
+    from unittest.mock import Mock
+
+    from tnlx.interfaces import tunnel_commands
+
+    rows = [{"group": "LAB"}, {"group": "PRD"}]
+    monkeypatch.setenv("TNLX_MCP_BLOCK_GROUPS", "PROD")
+    monkeypatch.setattr(tunnel_commands.TunnelManager, "read_selection", lambda *args: (rows, None))
+    start = Mock()
+    stop = Mock()
+    monkeypatch.setattr(tunnel_commands, "start_batch", start)
+    monkeypatch.setattr(tunnel_commands, "stop_batch", stop)
+
+    reply = getattr(mcp_server, operation)("LAB", file=str(tmp_path / "tuneis.csv"))
+    assert reply["_exit_code"] == cli.EXIT_CONFIG
+    assert reply["result"]["error"] == "group_blocked"
+    start.assert_not_called()
+    stop.assert_not_called()

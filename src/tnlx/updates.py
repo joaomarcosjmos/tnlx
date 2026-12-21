@@ -46,7 +46,9 @@ def verify(record):
 
 
 def number(version):
-    return tuple(map(int, version.split(".")))
+    base, separator, candidate = version.partition("-rc.")
+    parts = tuple(map(int, base.split(".")))
+    return (*parts, not separator, int(candidate) if separator else 0)
 
 
 def store(path, content):
@@ -64,7 +66,7 @@ def store(path, content):
         name.unlink(missing_ok=True)
 
 
-VERSION = "1.4.4"
+VERSION = "1.4.5-rc.1"
 
 
 def cache_dir():

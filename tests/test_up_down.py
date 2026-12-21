@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from tnlx import cli, state
+from tnlx.application import tunnels
 from tnlx.state import parse_target
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -75,7 +76,7 @@ class TestCmdUpIdempotent:
         monkeypatch.setattr("tnlx.sessions.port_busy", lambda port: False)
         monkeypatch.setattr(state, "list_running_tunnels", lambda: [])
         fake = FakeTunnel(pid=4242)
-        monkeypatch.setattr(cli, "Tunnel", fake)
+        monkeypatch.setattr(tunnels, "Tunnel", fake)
 
         cli.cmd_up(_args_up("DEV/mongo"))
         payload = json.loads(capsys.readouterr().out)
@@ -97,7 +98,7 @@ class TestCmdUpIdempotent:
             ],
         )
         fake = FakeTunnel()
-        monkeypatch.setattr(cli, "Tunnel", fake)
+        monkeypatch.setattr(tunnels, "Tunnel", fake)
 
         cli.cmd_up(_args_up("DEV/mongo"))
         payload = json.loads(capsys.readouterr().out)
@@ -116,7 +117,7 @@ class TestCmdUpIdempotent:
             ],
         )
         fake = FakeTunnel()
-        monkeypatch.setattr(cli, "Tunnel", fake)
+        monkeypatch.setattr(tunnels, "Tunnel", fake)
 
         with pytest.raises(SystemExit) as exc:
             cli.cmd_up(_args_up("DEV/mongo"))
@@ -133,8 +134,9 @@ class TestCmdUpIdempotent:
         self, capsys, monkeypatch
     ):
         monkeypatch.setattr(state, "list_running_tunnels", lambda: [])
+        monkeypatch.setattr("tnlx.sessions.port_busy", lambda port: False)
         fake = FakeTunnel(pid=5000)
-        monkeypatch.setattr(cli, "Tunnel", fake)
+        monkeypatch.setattr(tunnels, "Tunnel", fake)
 
         cli.cmd_up(_args_up("DEVOPS"))  # DEVOPS group has 2 tunnels in the CSV
         payload = json.loads(capsys.readouterr().out)
@@ -144,7 +146,7 @@ class TestCmdUpIdempotent:
 
     def test_missing_target_returns_not_found(self, capsys, monkeypatch):
         monkeypatch.setattr(state, "list_running_tunnels", lambda: [])
-        monkeypatch.setattr(cli, "Tunnel", FakeTunnel())
+        monkeypatch.setattr(tunnels, "Tunnel", FakeTunnel())
 
         with pytest.raises(SystemExit) as exc:
             cli.cmd_up(_args_up("DEV/nonexistent"))
@@ -156,7 +158,7 @@ class TestCmdUpIdempotent:
         monkeypatch.setattr("tnlx.sessions.port_busy", lambda port: False)
         monkeypatch.setattr(state, "list_running_tunnels", lambda: [])
         fake = FakeTunnel(should_succeed=False, err="Connection refused")
-        monkeypatch.setattr(cli, "Tunnel", fake)
+        monkeypatch.setattr(tunnels, "Tunnel", fake)
 
         with pytest.raises(SystemExit) as exc:
             cli.cmd_up(_args_up("DEV/mongo"))

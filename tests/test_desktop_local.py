@@ -1,14 +1,19 @@
+import io
 import json
 import subprocess
 import sys
 import threading
 from http.client import HTTPConnection
 from pathlib import Path
+from unittest.mock import Mock
 from zipfile import ZipFile
 
 import pytest
 
 from tnlx import desktop_local as local
+from tnlx import sessions, state
+from tnlx.desktop_bridge import Session, serve
+from tnlx.tunnel import Tunnel
 
 
 @pytest.fixture
@@ -132,11 +137,70 @@ def test_distribution(tmp_path):
         contents = archive.namelist()
         assert "ui/index.html" in contents
         assert "tnlx/desktop_bridge.py" in contents
+        assert "tnlx/application/tunnels.py" in contents
+        assert "tnlx/domain/tunnels.py" in contents
+        assert "tnlx/interfaces/tunnel_commands.py" in contents
         assert all(not name.endswith((".csv", ".json", ".pyc")) for name in contents)
     result = subprocess.run(
         [sys.executable, str(target), "--help"], cwd=tmp_path, capture_output=True, check=True
     )
     assert b"--profile" in result.stdout
+
+
+def test_http_and_stdio_share_tunnel_lifecycle(runner, tmp_path, monkeypatch):
+    running = []
+    proc = Mock(pid=4242)
+    proc.create_time.return_value = 10
+    proc.username.return_value = "test-user"
+    proc.name.return_value = "ssh"
+    proc.net_connections.return_value = []
+    proc.terminate.side_effect = running.clear
+
+    def start(tunnel):
+        proc.cmdline.return_value = tunnel._build_ssh_cmd()[0]
+        running.append(dict(pid=4242, local_port=2123, remote_ip="hello.test", remote_port=80))
+        return True, "", 4242
+
+    profile = tmp_path / "app_config.json"
+    profile.write_text('{"ssh_host":"jump.test"}', encoding="utf-8")
+    initial_profile = profile.read_bytes()
+    monkeypatch.setattr(Tunnel, "start_detached", start)
+    monkeypatch.setattr(state, "list_running_tunnels", lambda: running)
+    monkeypatch.setattr(sessions.psutil, "Process", lambda *args: proc)
+    monkeypatch.setattr(sessions, "port_busy", lambda port: False)
+    monkeypatch.setattr("tnlx.doctor.check_ssh_binary", lambda: {"severity": "ok"})
+
+    engine = Session(tmp_path)
+
+    def ipc(op, **payload):
+        request = dict(v=1, id="lifecycle", op=op, **payload)
+        out = io.BytesIO()
+        serve(engine, io.BytesIO(json.dumps(request).encode() + b"\n"), out)
+        result = json.loads(out.getvalue())
+        assert (result["v"], result["id"], result["ok"]) == (1, "lifecycle", True)
+        return result
+
+    def http(command="snapshot", **payload):
+        code, body = call(runner, command, payload)
+        result = json.loads(body)
+        assert code == 200 and result["ok"]
+        return result
+
+    first = http()
+    assert first["rows"][0]["state"] == "down"
+    target = dict(group="LAB", service="test")
+    args = dict(revision=first["revision"], targets=[target])
+    assert http("operate", op="up", **args)["results"] == [
+        dict(target, action="started", reason=None)
+    ]
+    observed = ipc("snapshot")
+    assert observed["revision"] == first["revision"]
+    assert observed["rows"][0]["state"] == "up"
+    assert observed["rows"][0]["instance"]
+    assert ipc("down", **args)["results"] == [dict(target, action="stopped", reason=None)]
+    assert http()["rows"][0]["state"] == "down"
+    proc.terminate.assert_called_once()
+    assert profile.read_bytes() == initial_profile
 
 
 def test_local_web_link_cannot_choose_arbitrary_destinations(runner):

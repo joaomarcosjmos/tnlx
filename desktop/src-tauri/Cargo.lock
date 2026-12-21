@@ -3448,7 +3448,7 @@ dependencies = [
 
 [[package]]
 name = "tnlx-desktop"
-version = "1.4.4"
+version = "1.4.5-rc.1"
 dependencies = [
  "rfd",
  "serde",

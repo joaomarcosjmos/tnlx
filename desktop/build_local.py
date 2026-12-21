@@ -12,6 +12,15 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT = Path(__file__).resolve().parent
 MODULES = ["__init__", "apex_lint", "apex_report", "app_config", "cli", "constants", "csv_io", "desktop_actions", "desktop_bridge", "desktop_catalog", "desktop_local", "desktop_management", "doctor", "json_tunnels", "mcp_launcher", "mcp_config", "mcp_server", "state", "private_catalog", "updates", "sessions", "ssh_auth", "tunnel"]
 
+LAYER_MODULES = (
+    "application/__init__",
+    "application/tunnels",
+    "domain/__init__",
+    "domain/tunnels",
+    "interfaces/__init__",
+    "interfaces/tunnel_commands",
+)
+
 BOOTSTRAP = """import sys
 if sys.version_info < (3,10):
     raise SystemExit("TN-LX requer Python 3.10 ou superior.")
@@ -46,7 +55,7 @@ def build(ui, target):
         out.writestr("__main__.py", BOOTSTRAP.replace("APP_VERSION", version))
         out.write(ROOT.parent / "src/tnlx/updates.py", "_tnlx_update.py")
         out.write(ROOT.parent / "LICENSE", "LICENSE")
-        for module in MODULES:
+        for module in (*MODULES, *LAYER_MODULES):
             name = f"tnlx/{module}.py"
             out.write(ROOT.parent / "src" / name, name)
         for file in sorted(ui.rglob("*")):

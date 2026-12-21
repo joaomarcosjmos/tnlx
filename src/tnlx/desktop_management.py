@@ -19,7 +19,8 @@ from urllib.request import urlopen
 from tnlx import sessions, state
 from tnlx.constants import CSV_HEADER_LINE
 from tnlx.csv_io import default_local_overlay_path, validate_tunnel_row
-from tnlx.desktop_actions import observe, operate
+from tnlx.application.tunnels import observe
+from tnlx.desktop_actions import operate
 from tnlx.desktop_catalog import RequestError, key, read_catalog
 from tnlx.json_tunnels import parse_tunnels_json
 

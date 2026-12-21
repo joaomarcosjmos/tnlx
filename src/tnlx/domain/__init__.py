@@ -1,0 +1,1 @@
+"""TN-LX domain rules."""

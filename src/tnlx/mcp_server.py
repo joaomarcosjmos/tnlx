@@ -19,6 +19,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from tnlx import app_config, cli, mcp_config
+from tnlx.interfaces import tunnel_commands
 from tnlx.mcp_config import (
     config_apply,
     config_cancel,
@@ -70,24 +71,13 @@ def _invoke(fn, **kwargs: Any) -> dict:
         return {"_exit_code": exit_code, "_raw": raw}
 
 
-# ---------------------------------------------------------------------------
-# Optional guard rails: set TNLX_MCP_BLOCK_GROUPS=PRD,PP so an agent can't
-# start/stop tunnels in sensitive environments through the MCP server.
-# ---------------------------------------------------------------------------
-def _is_group_blocked(target: str) -> bool:
-    return target.split("/", 1)[0].strip().upper() in mcp_config.blocked_groups()
-
-
-def _blocked_result(target: str, action: str) -> dict:
-    group = target.split("/", 1)[0]
-    return {
-        "_exit_code": 5,
-        "result": {
-            "error": "group_blocked",
-            "target": target,
-            "message": (f"{group} is in TNLX_MCP_BLOCK_GROUPS; refusing to {action} via MCP"),
-        },
-    }
+def _lifecycle_result(result: tunnel_commands.CommandResult) -> dict:
+    response = {"_exit_code": result.exit_code}
+    if result.diagnostic:
+        response["_raw"] = f"Error: {result.diagnostic}\n{json.dumps(result.payload)}"
+    else:
+        response["result"] = result.payload
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -130,12 +120,7 @@ def tunnels_status(
     `down` (nothing on the local port), or `conflict` (port held but
     remote endpoint differs).
     """
-    return _invoke(
-        cli.cmd_status,
-        file=csv_file(file),
-        group=group,
-        name=service,
-    )
+    return _lifecycle_result(tunnel_commands.status(csv_file(file), group, service))
 
 
 @mcp.tool()
@@ -177,24 +162,20 @@ def tunnel_up(target: str, file: str | None = None) -> dict:
     local port is held by a non-matching process, the entry has
     `error: port_in_use` and the call exits with code 4.
     """
-    if _is_group_blocked(target):
-        return _blocked_result(target, "start")
-    return _invoke(
-        cli.cmd_up,
-        file=csv_file(file),
-        target=target,
+    return _lifecycle_result(
+        tunnel_commands.lifecycle(
+            "up", csv_file(file), target, denied_groups=mcp_config.blocked_groups()
+        )
     )
 
 
 @mcp.tool()
 def tunnel_down(target: str, file: str | None = None) -> dict:
-    """Stop a tunnel (terminate, then kill on timeout). Idempotent."""
-    if _is_group_blocked(target):
-        return _blocked_result(target, "stop")
-    return _invoke(
-        cli.cmd_down,
-        file=csv_file(file),
-        target=target,
+    """Stop an owned tunnel. Idempotent."""
+    return _lifecycle_result(
+        tunnel_commands.lifecycle(
+            "down", csv_file(file), target, denied_groups=mcp_config.blocked_groups()
+        )
     )
 
 
