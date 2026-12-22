@@ -12,12 +12,15 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from tnlx import app_config, cli, ssh_auth, state
-from tnlx import desktop_management as management
+from tnlx import cli, state
+from tnlx.application import catalog_management as management
+from tnlx.application import profiles
+from tnlx.application.catalog import Catalog, RequestError, key, read_catalog
+from tnlx.application.catalog_management import Draft, require
 from tnlx.constants import CSV_HEADER_LINE
-from tnlx.csv_io import default_local_overlay_path
-from tnlx.desktop_catalog import Catalog, RequestError, key, read_catalog
-from tnlx.desktop_management import Draft, require
+from tnlx.infrastructure import profile_store as app_config
+from tnlx.infrastructure import ssh_auth
+from tnlx.infrastructure.csv_catalog import default_local_overlay_path
 
 TTL = 300
 LOCK = RLock()
@@ -129,7 +132,7 @@ def local_path(value):
 def safe_host(host):
     if not host:
         return ""
-    management.validate_host(host)
+    profiles.validate_host(host)
     user, _, endpoint = host.rpartition("@")
     require(
         ":" not in user
@@ -197,7 +200,7 @@ def config_get() -> dict:
     )
     if missing or not (cfg["ssh_host"] or cfg["jump_hosts"]):
         steps.append("Set ssh_host or jump_hosts")
-    return management.settings(cat) | dict(
+    return profiles.settings(cat) | dict(
         initialized=ready,
         csv_path=str(cat.source),
         local_csv_path=str(default_local_overlay_path(str(cat.source))),

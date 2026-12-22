@@ -202,3 +202,32 @@ def test_failed_subscription_does_not_import(feed, monkeypatch):
     with pytest.raises(OSError):
         sub.setup(cat, choice["token"])
     assert not (cat.profile / "tuneis.local.csv").exists()
+
+
+def test_legacy_catalog_signing_command_still_writes_a_readable_snapshot(tmp_path, monkeypatch):
+    import base64
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from tnlx.infrastructure.signed_catalog import read
+
+    key = Ed25519PrivateKey.generate()
+    source = tmp_path / "source.csv"
+    row = b"LAB;api;3123;api.test;443\n"
+    source.write_bytes(row)
+    root = Path(__file__).resolve().parents[1]
+    monkeypatch.setenv("PYTHONPATH", str(root / "src"))
+    result = subprocess.run(
+        [sys.executable, "-m", "tnlx.private_catalog", str(source), "1", str(tmp_path)],
+        input=base64.b64encode(key.private_bytes_raw()) + b"\n",
+        cwd=tmp_path,
+        capture_output=True,
+        check=True,
+        timeout=15,
+    )
+    version, fingerprint, _, content = read(tmp_path)
+    assert version == 1
+    assert result.stdout.decode().split() == ["SHA-256", fingerprint]
+    assert base64.b64decode(content) == row
+    assert source.read_bytes() == row

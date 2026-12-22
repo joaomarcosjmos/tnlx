@@ -1,6 +1,6 @@
 [package]
 name = "tnlx-desktop"
-version = "1.4.5-rc.1"
+version = "1.4.5-rc.2"
 edition = "2021"
 
 [features]

@@ -13,9 +13,9 @@ from pydantic import BaseModel
 import json as _json
 
 from tnlx import doctor, state
-from tnlx.app_config import CONFIG_PATH, load_app_config, resolve_ssh_host
+from tnlx.infrastructure.profile_store import CONFIG_PATH, load_app_config, resolve_ssh_host
 from tnlx.constants import CSV_DEFAULT, SSH_HOST_DEFAULT
-from tnlx.csv_io import (
+from tnlx.infrastructure.csv_catalog import (
     default_local_overlay_path,
     load_document_rows,
     load_tunnels_from_csv,
@@ -23,7 +23,7 @@ from tnlx.csv_io import (
     save_document_rows,
     validate_tunnel_row,
 )
-from tnlx.tunnel import Tunnel
+from tnlx.infrastructure.openssh import Tunnel
 
 
 _TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
@@ -287,7 +287,7 @@ def create_app(csv_path: Optional[str] = None) -> FastAPI:
                 ssh_host=resolve_ssh_host(cfg_row["group"], cfg),
                 ssh_identity_file=identity,
             )
-            from tnlx import sessions
+            from tnlx.infrastructure import sessions
             ok, err, pid = sessions.start(tunnel, csv_path, cfg_row)
             if ok:
                 results.append({**base, "action": "started", "pid": pid})
@@ -314,7 +314,7 @@ def create_app(csv_path: Optional[str] = None) -> FastAPI:
             )
         running = state.list_running_tunnels()
         joined = state.match_against_config(configured, running)
-        from tnlx import sessions
+        from tnlx.infrastructure import sessions
         results = [sessions.stop_result(csv_path, item) for item in joined]
         return results
 
@@ -426,7 +426,7 @@ def create_app(csv_path: Optional[str] = None) -> FastAPI:
         # Re-resolve CONFIG_PATH lazily so tests that monkeypatch it on
         # tnlx.app_config get the new value (the import-time binding here
         # would otherwise pin the original path).
-        from tnlx import app_config as _app_cfg
+        from tnlx.infrastructure import profile_store as _app_cfg
         cfg_path = _app_cfg.CONFIG_PATH
 
         patch = body.model_dump(exclude_none=True)
@@ -463,7 +463,7 @@ def create_app(csv_path: Optional[str] = None) -> FastAPI:
         configured = _load_tunnels(csv_path)
         running = state.list_running_tunnels()
         joined = state.match_against_config(configured, running)
-        from tnlx import sessions
+        from tnlx.infrastructure import sessions
         results = [sessions.stop_result(csv_path, item) for item in joined]
         results = [r for r in results if r["action"] != "noop"]
         return {"action": "down_all", "stopped": sum(r["action"] == "stopped" for r in results), "results": results}

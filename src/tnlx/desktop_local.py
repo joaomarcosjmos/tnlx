@@ -18,7 +18,7 @@ from zipfile import ZipFile
 
 from tnlx.constants import DATA_DIR, _user_data_dir
 from tnlx.desktop_bridge import LIMIT, Session
-from tnlx.desktop_catalog import RequestError
+from tnlx.application.catalog import RequestError
 
 TOUR_MARKER = _user_data_dir() / ".desktop-tour-v1"
 
@@ -134,7 +134,7 @@ def portable_updates():
 
 
 def cached_version():
-    from tnlx import updates
+    from tnlx.application import updates
     return updates.stage(updates.cache_dir(), None) if portable_updates() else None
 
 
@@ -194,7 +194,7 @@ class LocalApp:
         self.next_check = now + CHECK_INTERVAL
 
         def check():
-            from tnlx import updates
+            from tnlx.application import updates
             try:
                 self.update_version = updates.stage(updates.cache_dir(), updates.download, strict=True)
                 self.check_failed = False
@@ -269,8 +269,8 @@ class LocalApp:
         if not isinstance(args, dict):
             raise RequestError("invalid")
         if command == "privateCatalog":
-            from tnlx.desktop_catalog import read_catalog
-            from tnlx.private_catalog import Subscription
+            from tnlx.application.catalog import read_catalog
+            from tnlx.application.catalog_subscription import Subscription
             if self.subscription is None:
                 self.subscription = Subscription(_user_data_dir() / "catalog-subscriptions")
             action = args["action"]

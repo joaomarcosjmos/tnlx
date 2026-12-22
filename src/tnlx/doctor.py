@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import List, Optional
 
 from tnlx import state
-from tnlx.app_config import load_app_config
+from tnlx.infrastructure.profile_store import load_app_config
 from tnlx.constants import CSV_DEFAULT, SSH_HOST_DEFAULT
-from tnlx.csv_io import load_tunnels_from_csv
+from tnlx.infrastructure.csv_catalog import load_tunnels_from_csv
 
 
 def _finding(

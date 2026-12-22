@@ -3,12 +3,12 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from tnlx.app_config import load_app_config
+from tnlx.infrastructure.profile_store import load_app_config
 from tnlx.application.tunnels import inspect_forwards, start_batch, stop_batch
 from tnlx.constants import SSH_HOST_DEFAULT
-from tnlx.csv_io import default_local_overlay_path, load_tunnels_from_csv, load_tunnels_layered
+from tnlx.infrastructure.csv_catalog import default_local_overlay_path, load_tunnels_from_csv, load_tunnels_layered
+from tnlx.infrastructure.openssh import Tunnel
 from tnlx.state import parse_target
-from tnlx.tunnel import Tunnel
 
 EXIT_OK = 0
 EXIT_NOT_FOUND = 2  # also used for "not implemented" stubs until full impl lands

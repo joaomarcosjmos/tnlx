@@ -18,7 +18,8 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from tnlx import app_config, cli, mcp_config
+from tnlx import cli, mcp_config
+from tnlx.infrastructure import profile_store as app_config
 from tnlx.interfaces import tunnel_commands
 from tnlx.mcp_config import (
     config_apply,

@@ -122,7 +122,8 @@ def test_isolated(runner, tmp_path):
         assert call(runner, headers={"Authorization": "Bearer " + other.token})[0] == 403
 
 
-def test_distribution(tmp_path):
+@pytest.fixture
+def portable_package(tmp_path):
     root = Path(__file__).resolve().parents[1]
     script = root / "desktop" / "build_local.py"
     ui = tmp_path / "dist"
@@ -133,6 +134,11 @@ def test_distribution(tmp_path):
     subprocess.run(
         [sys.executable, str(script), "--ui", str(ui), "--output", str(target)], check=True
     )
+    return target
+
+
+def test_distribution(portable_package, tmp_path):
+    target = portable_package
     with ZipFile(target) as archive:
         contents = archive.namelist()
         assert "ui/index.html" in contents
@@ -140,11 +146,63 @@ def test_distribution(tmp_path):
         assert "tnlx/application/tunnels.py" in contents
         assert "tnlx/domain/tunnels.py" in contents
         assert "tnlx/interfaces/tunnel_commands.py" in contents
+        assert "tnlx/infrastructure/openssh.py" in contents
+        assert "tnlx/infrastructure/sessions.py" in contents
+        assert "tnlx/infrastructure/ssh_auth.py" in contents
+        assert "tnlx/infrastructure/profile_store.py" in contents
+        assert "tnlx/infrastructure/csv_catalog.py" in contents
+        assert "tnlx/infrastructure/json_catalog.py" in contents
+        assert "tnlx/application/updates.py" in contents
+        assert "_tnlx_bootstrap/application/updates.py" in contents
+        assert "tnlx/application/catalog_subscription.py" in contents
         assert all(not name.endswith((".csv", ".json", ".pyc")) for name in contents)
     result = subprocess.run(
         [sys.executable, str(target), "--help"], cwd=tmp_path, capture_output=True, check=True
     )
     assert b"--profile" in result.stdout
+
+    # The bootstrap must not keep modules from the old application loaded when
+    # runpy switches to a newer zipapp in the same process.
+    probe = (
+        "import sys; sys.path.insert(0, sys.argv[1]); import _tnlx_update; "
+        "assert _tnlx_update.__name__ == '_tnlx_bootstrap.application.updates'; "
+        "assert not any(k == 'tnlx' or k.startswith('tnlx.') for k in sys.modules)"
+    )
+    subprocess.run([sys.executable, "-I", "-c", probe, str(target)], cwd=tmp_path, check=True)
+
+
+def test_portable_bootstrap_activates_stable_over_pilot(portable_package, tmp_path):
+    from hashlib import sha256
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    next_app = cache / "stable.pyz"
+    with ZipFile(next_app, "w") as archive:
+        archive.writestr("tnlx/__init__.py", 'BUILD = "new stable"')
+        archive.writestr("ui/index.html", "")
+        archive.writestr("__main__.py", (
+            'import sys; assert sys.argv[1] == "--verified-release"; '
+            'from tnlx import BUILD; print(BUILD)'
+        ))
+    digest = sha256(next_app.read_bytes()).hexdigest()
+    next_app.rename(cache / f"{digest}.pyz")
+    key = Ed25519PrivateKey.generate()
+    record = f"tnlx-v1 1.4.5 {digest}".encode()
+    (cache / f"{digest}.sig").write_bytes(record + b" " + key.sign(record).hex().encode())
+    activate = (
+        "import sys; from pathlib import Path; "
+        "sys.path.insert(0, sys.argv[1]); import _tnlx_update as bootstrap; "
+        "cache = Path(sys.argv[2]); bootstrap.cache_dir = lambda: cache; bootstrap.PUBLIC = sys.argv[3]; "
+        "sys.argv[:] = [sys.argv[1], '--help']; sys.platform = 'win32'; "
+        "bootstrap.launch('1.4.5-rc.1'); raise AssertionError('update not activated')"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", activate, str(portable_package), str(cache), key.public_key().public_bytes_raw().hex()],
+        cwd=tmp_path, check=True, capture_output=True, text=True,
+    )
+    assert result.stdout.strip() == "new stable"
 
 
 def test_http_and_stdio_share_tunnel_lifecycle(runner, tmp_path, monkeypatch):

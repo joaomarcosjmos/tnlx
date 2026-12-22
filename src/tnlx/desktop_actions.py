@@ -5,9 +5,9 @@ import re
 import webbrowser
 
 from tnlx import doctor
-from tnlx.app_config import resolve_ssh_host
+from tnlx.infrastructure.profile_store import resolve_ssh_host
 from tnlx.application.tunnels import observe, operation_state, start_tunnel, stop_tunnel
-from tnlx.desktop_catalog import RequestError, key
+from tnlx.application.catalog import RequestError, key
 
 
 def instance_id(identity):

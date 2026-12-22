@@ -27,9 +27,9 @@ from pathlib import Path
 from typing import List, Optional
 
 from tnlx import state
-from tnlx.app_config import load_app_config
+from tnlx.infrastructure.profile_store import load_app_config
 from tnlx.constants import CSV_DEFAULT
-from tnlx.csv_io import (
+from tnlx.infrastructure.csv_catalog import (
     default_local_overlay_path,
     load_document_rows,
     save_document_rows,

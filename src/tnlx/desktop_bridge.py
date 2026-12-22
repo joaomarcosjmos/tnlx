@@ -8,20 +8,20 @@ from threading import Semaphore
 
 import psutil
 
-from tnlx.app_config import resolve_ssh_host
-from tnlx.constants import DATA_DIR
-from tnlx.application.tunnels import observe
-from tnlx.desktop_actions import diagnose, instance_id, open_tunnel, operate
-from tnlx.desktop_catalog import RequestError, key, read_catalog
-from tnlx.desktop_management import (
+from tnlx.application.catalog import RequestError, key, read_catalog
+from tnlx.application.catalog_management import (
     Reconnect,
     apex,
     document,
-    initialize,
     merge_preview,
     prepare,
-    settings,
 )
+from tnlx.application.profiles import initialize, settings
+from tnlx.application.tunnels import observe
+from tnlx.application.updates import latest_version
+from tnlx.constants import DATA_DIR
+from tnlx.desktop_actions import diagnose, instance_id, open_tunnel, operate
+from tnlx.infrastructure.profile_store import resolve_ssh_host
 
 LIMIT = 1024 * 1024
 
@@ -55,27 +55,10 @@ class Session:
     def dispatch(self, req):
         op = req["op"]
         if op == "version":
-            import re
-            from urllib.error import HTTPError
-            from urllib.request import Request, urlopen
-
-            url = "https://api.github.com/repos/joaomarcosjmos/tnlx/releases/latest"
             try:
-                with urlopen(
-                    Request(url, headers={"Accept": "application/vnd.github+json"}), timeout=6
-                ) as response:
-                    data = json.loads(response.read(256 * 1024))
-                value = data.get("tag_name", "") if isinstance(data, dict) else ""
-                if isinstance(value, str) and re.fullmatch(
-                    r"v?[0-9]{1,6}(?:[.][0-9]{1,6}){2}", value
-                ):
-                    return {"version": value.removeprefix("v")}
-            except HTTPError as exc:
-                if exc.code == 404:
-                    return {"version": None}
+                return {"version": latest_version()}
             except (OSError, ValueError):
-                pass
-            raise RequestError("network")
+                raise RequestError("network") from None
         if op == "releases":
             import webbrowser
 
@@ -159,7 +142,7 @@ class Session:
         if op == "document":
             return dict(text=document(catalog, req["scope"]))
         if op == "preferences":
-            from tnlx import ssh_auth
+            from tnlx.infrastructure import ssh_auth
 
             return dict(
                 ssh_host=catalog.cfg["ssh_host"],

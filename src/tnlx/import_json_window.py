@@ -8,11 +8,11 @@ from typing import Callable, Optional, Union
 
 import customtkinter as ctk
 
-from tnlx.app_config import load_app_config
 from tnlx.branding import build_header_row
-from tnlx.csv_io import save_document_rows
 from tnlx.ctk_theme import primary_button_kwargs, secondary_button_kwargs
-from tnlx.json_tunnels import parse_tunnels_json
+from tnlx.infrastructure.csv_catalog import save_document_rows
+from tnlx.infrastructure.json_catalog import parse_tunnels_json
+from tnlx.infrastructure.profile_store import load_app_config
 from tnlx.theme import apply_tnlx_theme, get_theme_tokens
 
 _EXAMPLE = """[

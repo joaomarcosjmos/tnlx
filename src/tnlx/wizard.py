@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from tnlx.constants import CSV_DEFAULT
-from tnlx.csv_io import (
+from tnlx.infrastructure.csv_catalog import (
     load_document_rows,
     save_document_rows,
     validate_tunnel_row,
@@ -34,7 +34,7 @@ def _say(msg: str = "") -> None:
 
 def _app_config_path() -> Path:
     """Indirection so tests can redirect writes to tmp_path."""
-    from tnlx.app_config import CONFIG_PATH
+    from tnlx.infrastructure.profile_store import CONFIG_PATH
     return CONFIG_PATH
 
 

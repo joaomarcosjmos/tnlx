@@ -91,3 +91,28 @@ def test_pilot_can_upgrade_to_first_stable_with_same_base_version(tmp_path, monk
     assert updates.stage(tmp_path, fetch(b"1.4.4"), pilot, strict=True) is None
     assert updates.stage(tmp_path, fetch(b"1.4.5"), pilot, strict=True) == "1.4.5"
     assert updates.stage(tmp_path, None, "1.4.5", strict=True) is None
+
+
+def test_legacy_update_import_resolves_to_application_owner():
+    from importlib import import_module
+
+    assert updates is import_module("tnlx.application.updates")
+
+
+def test_stable_feed_rejects_even_a_signed_pilot_manifest(tmp_path, monkeypatch):
+    import pytest
+
+    key = Ed25519PrivateKey.generate()
+    monkeypatch.setattr(updates, "PUBLIC", key.public_key().public_bytes_raw().hex())
+    message = b"tnlx-v1 1.4.5-rc.2 " + b"0" * 64
+    record = message + b" " + key.sign(message).hex().encode()
+    calls = []
+
+    def fetch(url, limit):
+        calls.append(url)
+        return record
+
+    with pytest.raises(ValueError, match="manifest"):
+        updates.select(tmp_path, fetch, "1.4.4", strict=True)
+    assert calls == [updates.ROOT + "latest/download/tnlx.sig"]
+    assert list(tmp_path.iterdir()) == []

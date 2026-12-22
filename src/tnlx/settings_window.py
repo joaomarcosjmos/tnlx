@@ -9,7 +9,7 @@ from typing import Callable, Optional, Union
 
 import customtkinter as ctk
 
-from tnlx.app_config import (
+from tnlx.infrastructure.profile_store import (
     load_app_config,
     normalize_gui_active_tunnels_height,
     save_app_config,

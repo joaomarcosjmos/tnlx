@@ -153,8 +153,9 @@ def test_version_check_is_explicit_and_has_no_profile_data(lab, monkeypatch):
         request.call_args.args[0].full_url
         == "https://api.github.com/repos/joaomarcosjmos/tnlx/releases/latest"
     )
-    request.return_value = BytesIO(b'{"tag_name":"untrusted.invalid"}')
-    assert lab.s.request(dict(v=1, id="1", op="version"))["error"] == "network"
+    for tag in ("untrusted.invalid", "v1.4.5-rc.1"):
+        request.return_value = BytesIO(json.dumps({"tag_name": tag}).encode())
+        assert lab.s.request(dict(v=1, id="1", op="version"))["error"] == "network"
 
 
 def test_listener_suggests_personal_override_and_rechecks_at_commit(lab, monkeypatch):

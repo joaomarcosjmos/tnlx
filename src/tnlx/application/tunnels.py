@@ -5,10 +5,11 @@ from pathlib import Path
 
 import psutil
 
-from tnlx import doctor, sessions, state
-from tnlx.app_config import resolve_ssh_host
+from tnlx import doctor, state
+from tnlx.infrastructure.profile_store import resolve_ssh_host
 from tnlx.domain.tunnels import tunnel_key
-from tnlx.tunnel import Tunnel
+from tnlx.infrastructure import sessions
+from tnlx.infrastructure.openssh import Tunnel
 
 
 def _suggest_port(port, reserved):

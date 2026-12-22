@@ -8,9 +8,9 @@ from typing import Any, Callable, List, Optional, Union
 
 import customtkinter as ctk
 
-from tnlx.app_config import load_app_config
+from tnlx.infrastructure.profile_store import load_app_config
 from tnlx.branding import build_header_row
-from tnlx.csv_io import load_document_rows, save_document_rows, validate_tunnel_row
+from tnlx.infrastructure.csv_catalog import load_document_rows, save_document_rows, validate_tunnel_row
 from tnlx.ctk_theme import muted_text_color, primary_button_kwargs, secondary_button_kwargs
 from tnlx.theme import apply_tnlx_theme, get_theme_tokens
 

@@ -24,9 +24,9 @@ from urllib.parse import urlparse
 from urllib.request import Request
 
 from tnlx import state
-from tnlx.app_config import load_app_config
+from tnlx.infrastructure.profile_store import load_app_config
 from tnlx.constants import CSV_DEFAULT, SSH_HOST_DEFAULT
-from tnlx.csv_io import default_local_overlay_path, load_tunnels_layered, load_tunnels_from_csv
+from tnlx.infrastructure.csv_catalog import default_local_overlay_path, load_tunnels_layered, load_tunnels_from_csv
 
 
 # Indirection so tests can monkeypatch urlopen at module level.

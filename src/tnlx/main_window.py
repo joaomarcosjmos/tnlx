@@ -9,7 +9,7 @@ import customtkinter as ctk
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from tnlx.app_config import (
+from tnlx.infrastructure.profile_store import (
     load_app_config,
     normalize_gui_active_tunnels_height,
     save_app_config,
@@ -28,9 +28,10 @@ from tnlx.ctk_theme import (
     primary_button_kwargs,
     secondary_button_kwargs,
 )
-from tnlx.csv_io import load_tunnels_from_csv
+from tnlx.infrastructure.csv_catalog import load_tunnels_from_csv
 from tnlx.editor_window import TunnelEditorWindow
 from tnlx.import_json_window import ImportJsonWindow
+from tnlx.infrastructure.openssh import Tunnel
 from tnlx.settings_window import SettingsWindow
 from tnlx.theme import (
     FONT_TITLE,
@@ -39,7 +40,6 @@ from tnlx.theme import (
     apply_tree_row_tags,
     get_theme_tokens,
 )
-from tnlx.tunnel import Tunnel
 
 # Filtro da lista: quando o toggle está desligado, mostra todos os grupos.
 FILTER_ALL_PLACEHOLDER = "(todos)"
@@ -1389,7 +1389,7 @@ def main():
 
       python -m tnlx caminho/para/tuneis.csv outro_host_ssh
     """
-    from tnlx.app_config import resolve_startup_ssh
+    from tnlx.infrastructure.profile_store import resolve_startup_ssh
 
     argv_csv = sys.argv[1] if len(sys.argv) > 1 else None
     argv_host = sys.argv[2] if len(sys.argv) > 2 else None
