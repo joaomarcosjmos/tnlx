@@ -26,7 +26,7 @@ from tnlx.application.tunnels import observe, start_tunnel
 from tnlx.constants import CSV_HEADER_LINE
 from tnlx.domain.catalog import FIELDS, PT, validate
 from tnlx.domain.errors import RequestError, require
-from tnlx.infrastructure import sessions
+from tnlx.infrastructure import audit, sessions, vault
 from tnlx.infrastructure.csv_catalog import default_local_overlay_path, line_for
 from tnlx.infrastructure.https_io import open_https as urlopen
 from tnlx.infrastructure.json_catalog import parse_tunnels_json
@@ -81,7 +81,7 @@ def replacement(kind, catalog, payload, path):
         require(backup is not None, "backup")
         return backup
     if kind == "pull":
-        url = payload.get("url") or profile_data(catalog).get("shared_csv_url")
+        url = payload.get("url") or vault.resolve(profile_data(catalog), "shared_csv_url")
         require(url, "url")
         try:
             with urlopen(validate_url(url), timeout=10) as response:
@@ -156,10 +156,14 @@ class Draft:
             require(
                 read_catalog(catalog.profile, catalog.source).revision == self.revision, "stale"
             )
+        if self.path == catalog.profile / "app_config.json":
+            vault.save(self.path, self.before, self.after)
+            return
         if self.before is not None:
             atomic(self.path.with_suffix(self.path.suffix + ".bak"), self.before)
         require(contents(self.path) == self.before, "stale")
         atomic(self.path, self.after)
+        audit.record("catalog.save", "ok")
 
 
 def csv_path(catalog, scope):

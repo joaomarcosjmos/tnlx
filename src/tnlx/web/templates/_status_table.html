@@ -113,34 +113,34 @@
             <button
               type="button"
               hx-post="/api/up"
-              hx-vals='{"target": "{{ target }}"}'
+              hx-vals='{"target": {{ target|tojson }}}'
               hx-ext="json-enc"
               hx-headers='{"Content-Type": "application/json"}'
               hx-swap="none"
               hx-disabled-elt="this"
-              hx-on::after-request="htmx.trigger('#status-table', 'tnlx:refresh')"
+              data-refresh
               class="row-action h-6 px-1.5 rounded text-2xs font-medium hover:bg-state-up/10 hover:text-state-up text-ink-500 dark:text-ink-400 border border-transparent hover:border-state-up/30 font-mono">up</button>
 
             <button
               type="button"
               hx-post="/api/down"
-              hx-vals='{"target": "{{ target }}"}'
+              hx-vals='{"target": {{ target|tojson }}}'
               hx-ext="json-enc"
               hx-headers='{"Content-Type": "application/json"}'
               hx-swap="none"
               hx-disabled-elt="this"
-              hx-on::after-request="htmx.trigger('#status-table', 'tnlx:refresh')"
+              data-refresh
               class="row-action h-6 px-1.5 rounded text-2xs font-medium hover:bg-ink-200/40 dark:hover:bg-ink-800 hover:text-ink-700 dark:hover:text-ink-200 text-ink-500 dark:text-ink-400 border border-transparent hover:border-ink-200 dark:hover:border-ink-700 font-mono">down</button>
 
             <button
               type="button"
               hx-post="/api/check"
-              hx-vals='{"target": "{{ target }}"}'
+              hx-vals='{"target": {{ target|tojson }}}'
               hx-ext="json-enc"
               hx-headers='{"Content-Type": "application/json"}'
               hx-swap="none"
               hx-disabled-elt="this"
-              hx-on::after-request="htmx.trigger('#status-table', 'tnlx:refresh')"
+              data-refresh
               class="row-action h-6 px-1.5 rounded text-2xs font-medium hover:bg-accent/10 hover:text-accent text-ink-500 dark:text-ink-400 border border-transparent hover:border-accent/30 font-mono">check</button>
 
             <span class="w-px h-3.5 bg-ink-150 dark:bg-ink-800 mx-0.5"></span>
@@ -158,7 +158,7 @@
               hx-delete="/api/tunnels/{{ r.group }}/{{ r.service }}"
               hx-confirm="Delete {{ target }}?"
               hx-swap="none"
-              hx-on::after-request="htmx.trigger('#status-table', 'tnlx:refresh')"
+              data-refresh
               class="row-action w-6 h-6 grid place-items-center rounded text-ink-400 dark:text-ink-500 hover:bg-state-conflict/10 hover:text-state-conflict"
               title="Delete">
               <svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M3 4.5h10M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M5 4.5l.5 8a1 1 0 0 0 1 .9h3a1 1 0 0 0 1-.9l.5-8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>

@@ -8,13 +8,13 @@
 
 Connect from the desktop, automate with the CLI, or give an MCP assistant limited access to your local profile.
 
-[![Version 1.6.1](https://img.shields.io/badge/version-1.6.1-2563eb?style=flat-square)](pyproject.toml)
+[![Version 1.7.0](https://img.shields.io/badge/version-1.7.0-2563eb?style=flat-square)](pyproject.toml)
 [![Windows and macOS](https://img.shields.io/badge/portable-Windows%20%7C%20macOS-334155?style=flat-square)](#quick-start)
 [![MCP access levels](https://img.shields.io/badge/MCP-5%20access%20levels-6d28d9?style=flat-square)](#mcp-permissions)
 [![MIT license](https://img.shields.io/badge/license-MIT-0f766e?style=flat-square)](LICENSE)
 [![Maintained by João Silva](https://img.shields.io/badge/maintainer-Jo%C3%A3o%20Silva-172554?style=flat-square&logo=github)](https://github.com/joaomarcosjmos)
 
-[**Download**](https://github.com/joaomarcosjmos/tnlx/releases/latest) · [Quick start](#quick-start) · [SSH setup](#ssh-setup) · [Catalogs](#catalogs) · [MCP](#mcp-permissions) · [CLI](#command-line) · [Architecture](#architecture) · [Troubleshooting](#troubleshooting)
+[**Download**](https://github.com/joaomarcosjmos/tnlx/releases/latest) · [Quick start](#quick-start) · [SSH setup](#ssh-setup) · [Catalogs](#catalogs) · [MCP](#mcp-permissions) · [CLI](#command-line) · [Architecture](#architecture) · [Security](#enterprise-security) · [Troubleshooting](#troubleshooting)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="desktop/preview-dark.png">
@@ -314,6 +314,79 @@ If GitHub is unavailable, the launcher uses the latest valid local version it ca
 
 </details>
 
+## Enterprise security
+
+### What the controls protect
+
+| Boundary | Control | Operational responsibility |
+| --- | --- | --- |
+| Assistant and local account | MCP filters information by environment and requests local approval for changes. A machine policy can lower access. | Give the client only the tools it needs. A client with independent shell or file access can act outside MCP. Restrict server access with SSH and network policy. |
+| Profile and system vault | Optional vault references replace saved sync and webhook URLs. OpenSSH handles SSH keys separately. | Restrict profile and catalog file permissions. Hostnames, file paths and catalog contents remain local files. Software running as the same user may access that user's vault. |
+| Browser and local service | The portable app uses a private session. The optional CLI Web UI serves bundled scripts and styles under a restrictive content policy. | Keep session links private. Use the legacy Web UI only on a trusted workstation. Local processes can reach its loopback API. |
+| Publisher and workstation | The launcher checks the signed manifest and archive digest. Private catalogs have a separate signing identity. | Verify the first download and catalog fingerprint independently. Keep signing keys separate from application files and cloud sync. |
+
+### Enforce MCP limits on managed computers
+
+Deploy an administrator-owned UTF-8 JSON file, readable by users and writable only by administrators. Protect its parent directory as well. Use atomic replacement when updating policy. On Unix both must be owned by root with no group or world write access. On Windows enforce this using system ACLs.
+
+| Platform | Policy location |
+| --- | --- |
+| Windows | `%SystemRoot%\TN-LX\policy.json` |
+| macOS | `/Library/Application Support/TN-LX/policy.json` |
+| Linux | `/etc/tnlx/policy.json` |
+
+```json
+{
+  "mcp_max": {
+    "*": "diagnostic",
+    "LAB": "operate",
+    "PROD": "off"
+  },
+  "mcp_updates": false
+}
+```
+
+The example caps LAB at **Operate**, hides production and limits other groups to diagnostics. A profile that grants LAB read access stays read-only. The accepted values in increasing order are `off`, `diagnostic`, `read`, `operate` and `manage`. Names are case insensitive. STG/TST, PRE/PP and PROD/PRD share the stricter explicit ceiling of each pair. The wildcard is the fallback for other names. For an allowlist, use `"*" : "off"` and list exceptions.
+
+**Management** · **MCP permissions** shows the organization limit alongside the saved preference. Client restrictions and local approvals still apply. The server checks permissions again on each operation. Reconnect after changes to refresh the advertised tools. Setting `mcp_updates` to `false` blocks assistant requests to install updates, while version checks and Desktop updates remain available.
+
+Without this file, existing settings continue to apply. An unreadable or malformed file, an unknown field, duplicate keys or invalid values disable MCP tools and reject signed portable updates until repaired. The profile remains unchanged. This control assumes a trusted installation. Deploy and monitor the policy with your device management system, since removing it restores the default behavior.
+
+### Protect saved URLs
+
+1. On Windows or macOS, open **Management**, choose SSH settings, then expand **Startup and refresh settings**.
+2. Select **Protect saved URLs in the system keychain**, review the changes and confirm. CLI users can run `tnlx protect --json` on their default profile.
+3. Test the next sync with a trusted source. If the vault is locked or unavailable, unlock it or replace the address on that computer.
+
+The operation is opt-in. TN-LX writes and checks the vault entries before replacing URLs in the profile and its immediate backup. It does not import SSH private keys or passphrases. Existing plaintext profiles remain usable. Copies already exported or synced may still contain secrets. Rotate any URL that has been exposed.
+
+Vault references belong to the operating system account. Re-enter the URLs when moving a protected profile to a new account or machine. Upgrade all clients that share the profile before enabling protection. Older versions do not resolve vault references. Retired entries can remain in the vault to support recovery from backups.
+
+### Local audit events
+
+TN-LX records selected tunnel starts and stops, catalog and profile commits, MCP change requests and update staging in `events.jsonl`. Each entry contains UTC time, event, outcome and process ID. The event schema excludes arguments, service names, addresses, paths, credentials and error messages. The file rotates at 1 MiB and retains one previous file.
+
+| System | Folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\tnlx-programa\audit` |
+| macOS | `~/Library/Logs/TN-LX` |
+| Linux | `$XDG_STATE_HOME/tnlx/audit` or `~/.local/state/tnlx/audit` |
+
+These local records are best effort and can be modified by the account owner. A full disk does not interrupt tunnel operations. Use a managed collector and protected storage if you need centralized retention or independent evidence.
+
+### Rotate or revoke release keys
+
+1. Distribute a verified 1.7.0 or newer **launcher** to all managed computers. An older ZIP continues to use its original bootstrap even after an automatic application update.
+2. Verify the replacement Ed25519 public key through an independent channel. Add `release_keys` to the machine policy on the signing workstation and clients. Supply one to eight public keys as lowercase 64-character hexadecimal strings. This list **replaces** the built-in key. For planned rotation include the old and new public keys during the transition.
+3. Verify a release signed with the replacement key on a pilot computer. Then remove the retired public key. TN-LX rechecks cached releases against the current list.
+4. If compromise is suspected, remove the affected key immediately. Use a known-good installer delivered through a trusted channel, replace any affected launcher and restart clients. Review already running software separately. Revocation does not terminate running processes.
+
+Catalog trust stays separate. For a new catalog publisher, verify the new fingerprint out of band before subscribing again.
+
+### Report a security issue
+
+Use **Security** · **Report a vulnerability** on GitHub if available, or contact the maintainer privately through an established channel. Include the version, platform, impact and a minimal example with synthetic data. Keep credentials, private catalogs, internal hostnames and session URLs out of public issues.
+
 ## Troubleshooting
 
 | Symptom | Next step |
@@ -381,11 +454,25 @@ npm --prefix desktop run tauri build
 </details>
 
 <details>
+<summary><strong>Verify dependencies and sign native packages</strong></summary>
+
+The [Desktop workflow](.github/workflows/desktop.yml) checks dependencies weekly, on changes to develop and on manual runs. It verifies the bundled legacy Web assets, produces CycloneDX dependency inventories for npm, Python and Rust and tests Windows and macOS compatibility. The inventory describes the resolved CI environment. Keep the final build inventory alongside your release records. Regenerate the Web assets with `npm --prefix desktop run build:web`. The legacy `/api/docs` endpoint serves the OpenAPI schema locally.
+
+Use a dedicated signing workstation with the native prerequisites above. Run `python desktop/build_signed.py` from the repository root. This is separate from the portable update signature. The command rebuilds the helper and places verified output under `desktop/dist/signed`. Ordinary development builds do not invoke this signing process.
+
+* **Windows** · Install a code signing certificate in the current user's certificate store. Make the Windows SDK SignTool available on PATH and set `TNLX_CERT_THUMBPRINT` to its 40-character thumbprint. The build checks the timestamp, certificate identity and signature of the helper, executable and NSIS installer.
+* **macOS** · Install a Developer ID Application identity and configure a notarytool keychain profile. Set `APPLE_SIGNING_IDENTITY` to the full identity and `TNLX_NOTARY_PROFILE` to the profile name. The build submits the app and disk image to Apple, staples tickets and verifies the results. Only run this command when authorized to submit these artifacts.
+
+Before rollout, test a clean download on each supported platform with a standard account and verify the publisher. Keep production credentials off pull request runners.
+
+</details>
+
+<details>
 <summary><strong>Publish a signed portable update</strong></summary>
 
 Align the Python, desktop and Tauri versions. Run the tests and build the React interface. Run `python desktop/build_local.py --sign` with the Base64 Ed25519 seed supplied through protected standard input. Keep the signing key outside the source tree.
 
-Publish `tnlx-local.pyz` and `tnlx.sig` together under the matching stable tag, such as `v1.6.1`. Attach both portable ZIPs for new installations. Verify that every package excludes personal profiles, private catalogs and credentials.
+Publish `tnlx-local.pyz` and `tnlx.sig` together under the matching stable tag, such as `v1.7.0`. Attach both portable ZIPs for new installations. Verify that every package excludes personal profiles, private catalogs and credentials.
 
 </details>
 

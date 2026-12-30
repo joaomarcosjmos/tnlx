@@ -47,11 +47,13 @@ export function canCopyAddress(row: Tunnel) {
 export type Snapshot = {
   assisted?: boolean;
   settings?: {
+    mcp_limits?: Record<string, "off" | "diagnostic" | "read" | "operate" | "manage">;
     mcp_access?: Record<string, "off" | "diagnostic" | "read" | "operate" | "manage">;
     mcp_configured?: boolean;
     has_host: boolean;
     has_identity: boolean;
     has_url: boolean;
+    protect_urls?: boolean;
     gui_auto_reconnect: boolean;
     gui_active_tunnels_height_px: number;
     refresh_interval: number;
@@ -79,6 +81,7 @@ export type Checks = Record<
 >;
 
 export const messages: Record<string, string> = {
+  vault: "Cannot access the system keychain. Check your account and saved URLs.",
   browser:
     "Could not open your browser. Copy the URL to your browser.",
   dialog:

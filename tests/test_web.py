@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -58,7 +57,10 @@ class TestIndex:
         client = _local_client(app_with_csv)
         body = client.get("/").text
         assert "htmx" in body.lower()
-        # Tailwind via CDN.
+        assert "https://" not in body
+        for file in ("htmx.min.js", "json-enc.js", "tailwind.css"):
+            assert client.get("/static/" + file).status_code == 200
+        assert "https://" not in client.get("/api/docs").text
         assert "tailwind" in body.lower()
 
     def test_index_contains_status_partial_target(self, app_with_csv):
@@ -109,8 +111,9 @@ class TestJsonApi:
         assert r.json()["error"] == "port_not_mapped"
 
     def test_api_doctor_returns_findings(self, app_with_csv, monkeypatch):
-        from tnlx import doctor as doctor_mod
         import subprocess
+
+        from tnlx import doctor as doctor_mod
         monkeypatch.setattr(doctor_mod.shutil, "which", lambda _: "/usr/bin/ssh")
         monkeypatch.setattr(
             doctor_mod.subprocess, "run",
@@ -429,6 +432,7 @@ class TestBindGuard:
     def test_loopback_ok(self, monkeypatch):
         import sys as _sys
         import types
+
         from tnlx import cli
         fake = types.ModuleType("uvicorn")
         fake.run = lambda *a, **k: None

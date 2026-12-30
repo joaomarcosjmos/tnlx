@@ -19,7 +19,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import signal
 import socket
 import sys
 import time
@@ -27,25 +26,24 @@ from pathlib import Path
 from typing import List, Optional
 
 from tnlx import state
-from tnlx.infrastructure.profile_store import load_app_config
-from tnlx.infrastructure.https_io import valid_https_url
 from tnlx.constants import CSV_DEFAULT
 from tnlx.domain.errors import RequestError
+from tnlx.infrastructure import profile_store, vault
 from tnlx.infrastructure.csv_catalog import (
     default_local_overlay_path,
     load_document_rows,
     save_document_rows,
     validate_tunnel_row,
 )
+from tnlx.infrastructure.https_io import valid_https_url
+from tnlx.infrastructure.profile_store import load_app_config
 from tnlx.interfaces import tunnel_commands
-from tnlx.interfaces.tunnel_commands import (
-    EXIT_CONFIG as EXIT_CONFIG,
-    EXIT_NOT_FOUND as EXIT_NOT_FOUND,
-    EXIT_OK as EXIT_OK,
-    EXIT_PORT_BUSY as EXIT_PORT_BUSY,
-    EXIT_SSH_FAIL as EXIT_SSH_FAIL,
-    TunnelManager as TunnelManager,
-)
+from tnlx.interfaces.tunnel_commands import EXIT_CONFIG as EXIT_CONFIG
+from tnlx.interfaces.tunnel_commands import EXIT_NOT_FOUND as EXIT_NOT_FOUND
+from tnlx.interfaces.tunnel_commands import EXIT_OK as EXIT_OK
+from tnlx.interfaces.tunnel_commands import EXIT_PORT_BUSY as EXIT_PORT_BUSY
+from tnlx.interfaces.tunnel_commands import EXIT_SSH_FAIL as EXIT_SSH_FAIL
+from tnlx.interfaces.tunnel_commands import TunnelManager as TunnelManager
 
 
 # urlopen wrapped in a module-level alias so tests can monkeypatch it.
@@ -56,7 +54,7 @@ def _urlopen(url: str, timeout: float = 10.0):
 
 SUBCOMMANDS = {
     "list", "status", "up", "down", "which", "check", "doctor",
-    "pull", "add", "remove", "export-skill", "wizard", "watch", "web",
+    "protect", "pull", "add", "remove", "export-skill", "wizard", "watch", "web",
     "apex-lint",
 }
 
@@ -293,9 +291,25 @@ def cmd_doctor(args: argparse.Namespace) -> None:
 # ---------------------------------------------------------------------------
 # T2.2 — pull
 # ---------------------------------------------------------------------------
+def _saved_url(args, field):
+    try:
+        return vault.resolve(load_app_config(), field)
+    except RequestError:
+        _emit_error(args, {"error": "vault", "message": "Unlock the system keychain or replace the saved URL."}, EXIT_CONFIG)
+
+
+def cmd_protect(args):
+    """Move saved sync and webhook URLs to the system vault, preserving other fields."""
+    try:
+        vault.migrate(profile_store.CONFIG_PATH)
+    except (RequestError, ValueError, OSError):
+        _emit_error(args, {"error": "vault", "message": "Cannot protect URLs. Check the profile and system keychain."}, EXIT_CONFIG)
+    print('{"protected": true}' if args.json_output else "URL protection enabled for this profile.")
+
+
 def cmd_pull(args: argparse.Namespace) -> None:
     """Fetch a CSV from a URL into the shared path, with backup."""
-    url = args.url or load_app_config().get("shared_csv_url")
+    url = args.url or _saved_url(args, "shared_csv_url")
     if not url:
         payload = {"error": "no_url",
                    "message": "Pass a URL or set shared_csv_url in app_config.json"}
@@ -709,6 +723,7 @@ def cmd_web(args: argparse.Namespace) -> None:
         sys.exit(EXIT_CONFIG)
     try:
         import uvicorn
+
         from tnlx.web import create_app
     except ImportError as exc:
         msg = (
@@ -743,7 +758,7 @@ def cmd_watch(args: argparse.Namespace) -> None:
     """Periodically snapshot tunnel state, emit JSONL events and call webhook."""
     from tnlx import watcher
 
-    webhook = args.webhook or load_app_config().get("webhook_url")
+    webhook = args.webhook or _saved_url(args, "webhook_url")
 
     def _emit(event: dict) -> None:
         sys.stdout.write(json.dumps(event) + "\n")
@@ -767,10 +782,13 @@ def cmd_wizard(args: argparse.Namespace) -> None:
     """Interactive Q&A — humans only. LLM agents use `add`/`pull` instead."""
     from tnlx import wizard
 
-    summary = wizard.run(
-        csv_path=args.file or CSV_DEFAULT,
-        dry_run=bool(getattr(args, "dry_run", False)),
-    )
+    try:
+        summary = wizard.run(
+            csv_path=args.file or CSV_DEFAULT,
+            dry_run=bool(getattr(args, "dry_run", False)),
+        )
+    except (RequestError, ValueError, OSError):
+        _emit_error(args, {"error": "profile", "message": "Setup failed. Check the profile and system keychain."}, EXIT_CONFIG)
     if args.json_output:
         json.dump(summary, sys.stdout)
     else:
@@ -841,6 +859,10 @@ Common flags: --json (LLM-friendly output), -f FILE (CSV path)
     )
 
     sub = parser.add_subparsers(dest="cmd", metavar="<command>")
+
+    protect = sub.add_parser("protect", help="Protect saved URLs in the system keychain")
+    protect.add_argument("--json", action="store_true", dest="json_output")
+    protect.set_defaults(func=cmd_protect)
 
     p_list = sub.add_parser("list", help="List configured tunnels")
     _add_common_args(p_list)

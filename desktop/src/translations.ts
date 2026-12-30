@@ -1,5 +1,10 @@
 // English source text maps to Portuguese (Portugal) and Spanish (Spain).
 export const translations: Record<string, [string, string]> = {
+  "Protect saved URLs in the system keychain": ["Proteger os endereços guardados no cofre do sistema","Proteger las URL guardadas en el llavero del sistema"],
+  "Saved URLs use the system keychain": ["Endereços guardados no cofre do sistema","Las URL guardadas usan el llavero del sistema"],
+  "Cannot access the system keychain. Check your account and saved URLs.": ["Verifique a conta e os endereços guardados no cofre do sistema.","Revise la cuenta y las URL guardadas en el llavero del sistema."],
+  "Organization limit": ["Limite da organização","Límite de la organización"],
+  "Protect saved URLs": ["Proteger endereços guardados","Proteger las URL guardadas"],
   "Active": ["Ativo","Activo"],
   "Inactive": ["Inativo","Inactivo"],
   "Conflicts": ["Conflitos","Conflictos"],
@@ -567,6 +572,10 @@ export const translations: Record<string, [string, string]> = {
 
 // Brazilian Portuguese inherits shared terminology from Portuguese.
 export const brazil: Record<string, string> = {
+  "Protect saved URLs in the system keychain": "Proteger URLs salvas no cofre do sistema",
+  "Saved URLs use the system keychain": "URLs salvas no cofre do sistema",
+  "Cannot access the system keychain. Check your account and saved URLs.": "Verifique sua conta e as URLs salvas no cofre do sistema.",
+  "Protect saved URLs": "Proteger URLs salvas",
   "Checking": "Verificando",
   "Local session ended. You can close this tab.": "Sessão local encerrada. Você pode fechar esta aba.",
   "Management": "Gerenciamento",

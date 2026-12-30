@@ -15,7 +15,7 @@ from tnlx.application import profiles
 from tnlx.application.catalog import read_catalog
 from tnlx.application.tunnels import inspect_forwards
 from tnlx.domain.errors import require
-from tnlx.infrastructure import local_approval, ssh_auth
+from tnlx.infrastructure import enterprise, local_approval, ssh_auth
 from tnlx.infrastructure import profile_store as store
 from tnlx.infrastructure.csv_catalog import default_local_overlay_path
 from tnlx.infrastructure.local_files import MAX
@@ -41,9 +41,10 @@ def access():
     limit = os.getenv("TNLX_MCP_ALLOWED_GROUPS")
     allowed = {g.strip().upper() for g in (limit or "").split(",") if g.strip()}
     blocked = mcp_config.blocked_groups()
+    limits = enterprise.policy().get("mcp_max", {})
     if "mcp_access" not in raw:
         legacy = allowed - blocked if mode == "interactive" else set()
-        return None, legacy
+        return None, legacy, limits
     levels = raw["mcp_access"]
     require(profiles.valid_access(levels), "profile")
     effective = {}
@@ -53,28 +54,33 @@ def access():
             level = "off"
         elif mode not in ("", "interactive") and level != "off":
             level = "diagnostic"
-        effective[group] = level
-    return effective, set()
+        effective[group] = enterprise.ceiling(group, level, limits)
+    return effective, set(), limits
 
 
 def capabilities():
-    levels, legacy = access()
+    levels, legacy, limits = access()
     if levels is None:
-        return "manage" if legacy else "diagnostic"
+        candidates = [enterprise.ceiling(g, "manage", limits) for g in legacy]
+        candidates.extend(enterprise.ceiling(g, "diagnostic", limits) for g in (*limits, "*"))
+        return max(candidates, key=profiles.MCP_LEVELS.index)
     return max(levels.values(), key=profiles.MCP_LEVELS.index, default="off")
 
 
 def permitted(group, minimum, policy):
-    levels, legacy = policy
+    levels, legacy, limits = policy
     if levels is None:
-        return minimum == "diagnostic" or group.strip().upper() in legacy
+        requested = "manage" if group.strip().upper() in legacy else "diagnostic"
+        level = enterprise.ceiling(group, requested, limits)
+    else:
+        level = levels.get(group, "off")
     order = profiles.MCP_LEVELS
-    return order.index(levels.get(group, "off")) >= order.index(minimum)
+    return order.index(level) >= order.index(minimum)
 
 
 def require_groups(groups, minimum="manage"):
     policy = access()
-    levels, legacy = policy
+    levels, legacy, _ = policy
     require(any(permitted(g, minimum, policy) for g in (levels or legacy)), "group_blocked")
     require(all(permitted(g, minimum, policy) for g in groups), "group_blocked")
 

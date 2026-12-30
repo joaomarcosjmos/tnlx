@@ -14,6 +14,7 @@ import psutil
 
 from tnlx import state
 from tnlx.constants import _user_data_dir
+from tnlx.infrastructure import audit
 
 ROOT = _user_data_dir() / "sessions"
 
@@ -131,6 +132,7 @@ def port_busy(port):
     return False
 
 
+@audit.lifecycle("tunnel.start")
 def start(tunnel, source, row, *, retry=None, remember=None):
     """Commit launch intent before spawning. A retry must still own that intent."""
     try:
@@ -169,6 +171,7 @@ def start(tunnel, source, row, *, retry=None, remember=None):
         return False, "unavailable", None
 
 
+@audit.lifecycle("tunnel.stop")
 def stop(source, row, expected=None, *, require_instance=False):
     """Never adopt an observed PID, even if its command matches this profile."""
     try:

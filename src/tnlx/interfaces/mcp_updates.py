@@ -10,7 +10,7 @@ from time import time
 from tnlx.application import updates
 from tnlx.domain.errors import RequestError, require
 from tnlx.domain.release_versions import number
-from tnlx.infrastructure import local_approval
+from tnlx.infrastructure import enterprise, local_approval
 from tnlx.interfaces import mcp_policy
 from tnlx.mcp_config import tool_result
 
@@ -31,7 +31,8 @@ def may_update(level):
     # A client can request local consent for app updates without gaining tunnel access.
     setting = os.getenv("TNLX_MCP_APP_UPDATES")
     allowed = level == "manage" if setting is None else setting == "1"
-    return level != "off" and allowed and portable() and online()
+    return (level != "off" and allowed and portable() and online()
+            and enterprise.policy().get("mcp_updates", True))
 
 
 def authorize():

@@ -9,6 +9,8 @@ from http.client import HTTPException
 from cryptography.exceptions import InvalidSignature
 
 from ..domain.release_versions import number
+from ..infrastructure import audit
+from ..infrastructure.enterprise import release_keys
 from ..infrastructure.github_releases import (
     ROOT,
     download,
@@ -20,7 +22,7 @@ from ..infrastructure.update_cache import LIMIT, cache_dir, cached_archive, mark
 from ..infrastructure.update_verification import PUBLIC, require_archive, verify_manifest
 
 ERRORS = (OSError, ValueError, HTTPException, InvalidSignature, zipfile.BadZipFile)
-VERSION = "1.6.1"
+VERSION = "1.7.0"
 
 
 def latest_version():
@@ -28,7 +30,12 @@ def latest_version():
 
 
 def verify(record):
-    return verify_manifest(record, PUBLIC)
+    for public in release_keys(PUBLIC):
+        try:
+            return verify_manifest(record, public)
+        except InvalidSignature:
+            continue
+    raise InvalidSignature("No trusted release signature")
 
 
 def stage(cache, fetch, current=VERSION, *, strict=False):
@@ -49,9 +56,13 @@ def _download_release(cache, fetch, record, version, digest, authorize=None):
     require_archive(body, digest)
     if authorize:
         authorize()
+    # The administrator can retire a key during a download or consent prompt.
+    if verify(record) != (version, digest):
+        raise ValueError("manifest")
     path = cache / (digest + ".pyz")
     store(path, body)
     store(cache / (digest + ".sig"), record)
+    audit.record("update.staged", "ok")
     return path
 
 

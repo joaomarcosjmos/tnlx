@@ -2,12 +2,92 @@ name: TN-LX Desktop
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [develop]
+  push:
+    branches: [develop]
+  schedule:
+    - cron: '21 5 * * 1'
+
 
 permissions:
   contents: read
 
 jobs:
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify offline assets and inventory npm packages
+        run: |
+          mkdir inventory
+          npm --prefix desktop ci --ignore-scripts
+          npm --prefix desktop run build:web
+          git diff --exit-code -- src/tnlx/web/static
+          npm --prefix desktop sbom --package-lock-only --sbom-format=cyclonedx > inventory/npm.cdx.json
+      - name: Inventory the resolved Python stack
+        run: |
+          python -m pip install pip-audit==2.10.1
+          python -m venv "$RUNNER_TEMP/runtime"
+          "$RUNNER_TEMP/runtime/bin/python" -m pip install ".[web,mcp,build]"
+          "$RUNNER_TEMP/runtime/bin/python" -m pip freeze --exclude tnlx > "$RUNNER_TEMP/runtime.txt"
+          pip-audit --disable-pip --no-deps -r "$RUNNER_TEMP/runtime.txt" -f cyclonedx-json -o inventory/python.cdx.json || test -s inventory/python.cdx.json
+      - name: Inventory Rust dependencies
+        run: |
+          cargo install cargo-audit cargo-cyclonedx --locked
+          (cd desktop/src-tauri && cargo cyclonedx --format json --override-filename rust)
+          cp desktop/src-tauri/rust*.json inventory/
+          git diff --exit-code -- desktop/src-tauri/Cargo.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-inventory
+          path: inventory/*.json
+          if-no-files-found: error
+      - name: Check all dependency ecosystems
+        run: |
+          status=0
+          pip-audit --strict --disable-pip --no-deps -r "$RUNNER_TEMP/runtime.txt" || status=1
+          npm --prefix desktop audit --audit-level=high || status=1
+          cargo audit --file desktop/src-tauri/Cargo.lock || status=1
+          exit "$status"
+
+  compatibility:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install -e ".[dev,web,mcp]" httpx
+      - run: python -m pytest -q
+        env:
+          TNLX_TEST_NATIVE_VAULT: "1"
+      - run: npm --prefix desktop ci
+      - run: npm --prefix desktop test -- --run
+      - run: npm --prefix desktop run package:local
+      - run: python desktop/dist/tnlx-local.pyz --help
+
   local:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [security, compatibility]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +118,8 @@ jobs:
             desktop/dist/tnlx_local-*.whl
           if-no-files-found: error
   desktop:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [security, compatibility]
     strategy:
       fail-fast: false
       matrix:

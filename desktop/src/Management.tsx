@@ -304,6 +304,7 @@ export function Management({
       let payload: Record<string, unknown> = { scope };
       if (kind === "settings") {
         payload = { ...changes };
+        if (payload.protect_urls === false) delete payload.protect_urls;
         if ("ssh_host" in payload) payload.ssh_host = defaultHost;
         if ("jump_hosts" in payload)
           payload.jump_hosts = Object.fromEntries(
@@ -828,7 +829,12 @@ export function Management({
                         ))}
                       </select>
                     </label>
-                    <p className="advice" id={`access-${index}`}>{levels()[access[group]][1]}</p>
+                    <p className="advice" id={`access-${index}`}>
+                      {prefs?.mcp_limits && Object.hasOwn(prefs.mcp_limits, group) && (
+                        <strong>{t("Organization limit")} · {levels()[prefs.mcp_limits[group]][0]}<br /></strong>
+                      )}
+                      {levels()[access[group]][1]}
+                    </p>
                   </section>
                 ))}
                 <p className="advice">
@@ -1015,6 +1021,9 @@ export function Management({
                       }
                     />
                   </label>
+                  {prefs?.protect_urls ? (
+                    <p className="advice">{t("Saved URLs use the system keychain")}</p>
+                  ) : check("protect_urls", t("Protect saved URLs in the system keychain"))}
                   {prefs?.has_url && (
                     <button
                       className="action"

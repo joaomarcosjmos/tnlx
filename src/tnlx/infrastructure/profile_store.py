@@ -106,7 +106,12 @@ def save_app_config(
     gui_active_tunnels_height_px: Optional[int] = None,
 ) -> Optional[str]:
     """Merge settings into the existing profile and return any write error."""
+    from tnlx.domain.errors import RequestError
+    from tnlx.infrastructure import vault
+    from tnlx.infrastructure.local_files import contents
+
     try:
+        before = contents(CONFIG_PATH)
         cfg = read_profile(CONFIG_PATH, strict=True, preserve_extra=True)
         if ssh_host is not None:
             cfg["ssh_host"] = ssh_host.strip()
@@ -123,10 +128,8 @@ def save_app_config(
                 gui_active_tunnels_height_px
             )
 
-        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-            json.dump(cfg, f, indent=2, ensure_ascii=False)
-    except (OSError, ValueError, OverflowError) as e:
+        vault.save(CONFIG_PATH, before, json.dumps(cfg, indent=2, ensure_ascii=False).encode())
+    except (RequestError, OSError, ValueError, OverflowError) as e:
         return str(e)
     return None
 

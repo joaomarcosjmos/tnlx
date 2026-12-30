@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tnlx"
-version = "1.6.1"
+version = "1.7.0"
 description = "Manage SSH tunnels from a desktop interface, the command line or an MCP client."
 readme = "README.md"
 license = { text = "MIT" }
@@ -68,7 +68,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 tnlx = ["*.png", "*.svg"]
-"tnlx.web" = ["templates/*.html"]
+"tnlx.web" = ["templates/*.html", "static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

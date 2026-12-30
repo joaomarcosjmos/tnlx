@@ -2,19 +2,18 @@
 
 from __future__ import annotations
 
+import json as _json
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-import json as _json
-
 from tnlx import doctor, state
-from tnlx.infrastructure.profile_store import CONFIG_PATH, load_app_config, resolve_ssh_host
 from tnlx.constants import CSV_DEFAULT, SSH_HOST_DEFAULT
 from tnlx.infrastructure.csv_catalog import (
     default_local_overlay_path,
@@ -25,7 +24,7 @@ from tnlx.infrastructure.csv_catalog import (
     validate_tunnel_row,
 )
 from tnlx.infrastructure.openssh import Tunnel
-
+from tnlx.infrastructure.profile_store import load_app_config, resolve_ssh_host
 
 _TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 
@@ -131,7 +130,16 @@ def _row_from_body(body: TunnelBody) -> dict:
 # ---------------------------------------------------------------------------
 def create_app(csv_path: Optional[str] = None) -> FastAPI:
     csv_path = csv_path or CSV_DEFAULT
-    app = FastAPI(title="tnlx", docs_url="/api/docs", redoc_url=None)
+    app = FastAPI(title="tnlx", docs_url=None, redoc_url=None)
+
+    app.mount("/static", StaticFiles(directory=str(_TEMPLATES_DIR.parent / "static")), name="static")
+
+    @app.get("/api/docs", include_in_schema=False, response_class=HTMLResponse)
+    def local_docs():
+        from html import escape
+
+        schema = escape(_json.dumps(app.openapi(), indent=2))
+        return f'<title>TN-LX API</title><a href="/openapi.json">OpenAPI JSON</a><pre>{schema}</pre>'
 
     @app.middleware("http")
     async def require_local_request(request: Request, call_next):
@@ -147,7 +155,14 @@ def create_app(csv_path: Optional[str] = None) -> FastAPI:
             origins = request.headers.getlist("origin")
             if origins not in ([], [f"http://{hosts[0]}"]):
                 return JSONResponse({"error": "invalid_origin"}, status_code=403)
-        return await call_next(request)
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 
@@ -444,7 +459,10 @@ def create_app(csv_path: Optional[str] = None) -> FastAPI:
         # Re-resolve CONFIG_PATH lazily so tests that monkeypatch it on
         # tnlx.app_config get the new value (the import-time binding here
         # would otherwise pin the original path).
+        from tnlx.domain.errors import RequestError
         from tnlx.infrastructure import profile_store as _app_cfg
+        from tnlx.infrastructure import vault
+        from tnlx.infrastructure.local_files import contents
         cfg_path = _app_cfg.CONFIG_PATH
 
         patch = body.model_dump(exclude_none=True)
@@ -458,18 +476,15 @@ def create_app(csv_path: Optional[str] = None) -> FastAPI:
                 detail={"error": "invalid_host",
                         "message": "ssh_host must not start with '-'"})
         try:
+            before = contents(cfg_path)
             cfg = _app_cfg.read_profile(cfg_path, strict=True, preserve_extra=True)
             cfg.update(patch)
-            cfg_path.parent.mkdir(parents=True, exist_ok=True)
-            cfg_path.write_text(
-                _json.dumps(cfg, indent=2, ensure_ascii=False),
-                encoding="utf-8",
-            )
-        except (OSError, ValueError) as exc:
+            vault.save(cfg_path, before, _json.dumps(cfg, indent=2, ensure_ascii=False).encode())
+        except (RequestError, OSError, ValueError):
             raise HTTPException(
                 status_code=500,
-                detail={"error": "write_failed", "message": str(exc)},
-            )
+                detail={"error": "write_failed", "message": "Could not save settings."},
+            ) from None
         return {k: v for k, v in load_app_config().items()
                 if k not in ("webhook_url", "shared_csv_url")}
 

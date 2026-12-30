@@ -983,3 +983,41 @@ it("switches language live, preserves services and restores a manual choice", as
   fireEvent.change(screen.getByLabelText("Idioma"), { target: { value: "auto" } });
   expect(screen.getByText("Tunnels")).toBeTruthy();
 });
+
+it("offers explicit URL protection in advanced SSH settings", async () => {
+  render(<App />);
+  await screen.findByText("Cache");
+  mock.mockResolvedValueOnce({ ok: true, ssh_host: "", jump_hosts: {} });
+  fireEvent.keyDown(window, { ctrlKey: true, key: "," });
+  const control = await screen.findByLabelText("Protect saved URLs in the system keychain");
+  fireEvent.click(control);
+  mock.mockResolvedValueOnce({ok: true, file: "app_config.json", changes: ["Protect saved URLs"], token: "review"});
+  fireEvent.click(screen.getByText("Review changes"));
+  await waitFor(() => expect(mock).toHaveBeenCalledWith("prepare", expect.objectContaining({
+    payload: expect.objectContaining({protect_urls: true}),
+  })));
+});
+
+it("shows machine ceilings without rewriting the saved preference", async () => {
+  mock.mockResolvedValue({ ...snapshot, settings: { mcp_limits: { LAB: "read" }, mcp_access: {LAB: "manage"} } });
+  render(<App />);
+  await screen.findByText("Cache");
+  fireEvent.click(screen.getByLabelText("Management"));
+  fireEvent.click(screen.getByText("MCP permissions"));
+  expect(screen.getByText(/Organization limit/)).toBeTruthy();
+  expect((screen.getByLabelText("LAB") as HTMLSelectElement).value).toBe("manage");
+});
+
+it("can cancel URL protection while reviewing other settings", async () => {
+  render(<App />);
+  await screen.findByText("Cache");
+  mock.mockResolvedValueOnce({ ok: true, ssh_host: "", jump_hosts: {} });
+  fireEvent.keyDown(window, { ctrlKey: true, key: "," });
+  const control = await screen.findByLabelText("Protect saved URLs in the system keychain");
+  fireEvent.click(control);
+  fireEvent.click(control);
+  fireEvent.change(screen.getByLabelText("SSH server"), {target: {value: "test.example"}});
+  mock.mockResolvedValueOnce({ok: true, file: "app_config.json", changes:["SSH server"], token:"review"});
+  fireEvent.click(screen.getByText("Review changes"));
+  expect(mock.mock.calls.at(-1)?.[1]).not.toHaveProperty("payload.protect_urls");
+});

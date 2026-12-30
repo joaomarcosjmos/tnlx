@@ -1,5 +1,6 @@
 """Build the native, console-mode sidecar expected by Tauri."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
 
@@ -11,7 +12,7 @@ a = Analysis([str(src / "tnlx" / "desktop_bridge.py")], pathex=[str(src)],
              excludes=["tkinter","customtkinter","tnlx.main_window"])
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, a.binaries, a.datas, [], name="tnlx-engine", console=True,
-          strip=False, upx=False)
+          strip=False, upx=False, codesign_identity=os.getenv("TNLX_MAC_ENGINE_IDENTITY"))
 target = desktop / "src-tauri" / "binaries"
 target.mkdir(parents=True,exist_ok=True)
 binary = Path(exe.name)

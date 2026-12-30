@@ -1,11 +1,12 @@
 {
   "name": "tnlx-desktop",
   "private": true,
-  "version": "1.6.1",
+  "version": "1.7.0",
   "type": "module",
   "scripts": {
-    "local":"npm run build && python build_local.py && python dist/tnlx-local.pyz",
-    "package:local":"npm run build && python build_local.py",
+    "build:web": "node build-web.cjs",
+    "local": "npm run build && python build_local.py && python dist/tnlx-local.pyz",
+    "package:local": "npm run build && python build_local.py",
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
     "build": "tsc --noEmit && vite build",
     "test": "vitest --environment jsdom",
@@ -23,7 +24,10 @@
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "htmx-ext-json-enc": "2.0.3",
+    "htmx.org": "2.0.11",
     "jsdom": "^27.0.0",
+    "tailwindcss": "3.4.19",
     "typescript": "~5.9.3",
     "vite": "^7.2.0",
     "vitest": "^4.0.0"

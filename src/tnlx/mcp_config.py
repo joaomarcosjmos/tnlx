@@ -18,15 +18,15 @@ from tnlx.application import profiles
 from tnlx.application.catalog import Catalog, RequestError, key, read_catalog
 from tnlx.application.catalog_management import Draft, require
 from tnlx.constants import CSV_HEADER_LINE
+from tnlx.infrastructure import audit, ssh_auth
 from tnlx.infrastructure import profile_store as app_config
-from tnlx.infrastructure import ssh_auth
 from tnlx.infrastructure.csv_catalog import default_local_overlay_path
+from tnlx.infrastructure.enterprise import ENVIRONMENTS
 from tnlx.interfaces.tunnel_commands import CommandResult
 
 TTL = 300
 LOCK = RLock()
 Scope = Literal["local", "shared"]
-ENVIRONMENTS = ({"TST", "STG"}, {"PP", "PRE"}, {"PRD", "PROD"})
 
 
 class Input(BaseModel):
@@ -97,6 +97,8 @@ def tool_result(fn):
         try:
             with LOCK:
                 value = fn(*args, **kwargs)
+                status = value.exit_code if isinstance(value, CommandResult) else 0
+                audit.record("mcp." + fn.__name__, "failed" if status else "ok")
                 if isinstance(value, CommandResult):
                     return {"_exit_code": value.exit_code, "result": value.payload}
                 return {"_exit_code": 0, "result": value}
@@ -106,7 +108,9 @@ def tool_result(fn):
             code = "unavailable"
         except (KeyError, ValueError, TypeError, OverflowError):
             code = "invalid"
-        return {"_exit_code": 5 if code in {"group_blocked", "approval_denied", "restricted"} else 2,
+        denied = code in {"group_blocked", "approval_denied", "restricted"}
+        audit.record("mcp." + fn.__name__, "denied" if denied else "failed")
+        return {"_exit_code": 5 if denied else 2,
                 "result": {"error": code}}
 
     return run

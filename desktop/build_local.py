@@ -16,6 +16,8 @@ MODULES = ["__init__", "apex_lint", "apex_report", "app_config", "cli", "constan
 UPDATE_MODULES = (
     "application/updates",
     "domain/release_versions",
+    "infrastructure/enterprise",
+    "infrastructure/audit",
     "infrastructure/github_releases",
     "infrastructure/https_io",
     "infrastructure/update_cache",
@@ -39,6 +41,7 @@ LAYER_MODULES = (
     "domain/errors",
     "domain/tunnels",
     "infrastructure/__init__",
+    "infrastructure/vault",
     "infrastructure/csv_catalog",
     "infrastructure/json_catalog",
     "infrastructure/local_approval",

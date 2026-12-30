@@ -18,7 +18,6 @@ import sys
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from tnlx.constants import CSV_DEFAULT
 from tnlx.infrastructure.csv_catalog import (
     load_document_rows,
     save_document_rows,
@@ -138,7 +137,7 @@ def run(csv_path: str, dry_run: bool = False) -> dict:
         "action": "wizard_complete",
         "ssh_host": ssh_host,
         "ssh_identity_file": ssh_identity,
-        "shared_csv_url": shared_url or None,
+        "shared_csv_url": "configured" if shared_url else None,
         "tunnels_added": len(tunnels),
         "config_file": str(_app_config_path()),
         "csv_file": str(csv_path),
@@ -150,15 +149,20 @@ def run(csv_path: str, dry_run: bool = False) -> dict:
     # Persist app config.
     cfg_path = _app_config_path()
     cfg_path.parent.mkdir(parents=True, exist_ok=True)
-    if cfg_path.exists():
+    from tnlx.infrastructure import vault
+    from tnlx.infrastructure.local_files import contents
+    before = contents(cfg_path)
+    if before is not None:
         try:
-            existing = json.loads(cfg_path.read_text(encoding="utf-8"))
+            existing = json.loads(before)
             if isinstance(existing, dict):
                 existing.update(cfg)
                 cfg = existing
+            else:
+                raise ValueError("Invalid profile")
         except json.JSONDecodeError:
-            pass
-    cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+            raise ValueError("Invalid profile") from None
+    vault.save(cfg_path, before, json.dumps(cfg, indent=2).encode())
 
     # Append tunnels to the CSV (preserving the existing rows).
     if tunnels:

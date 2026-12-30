@@ -5,12 +5,12 @@ from pathlib import Path
 
 from tnlx.constants import CSV_HEADER_LINE
 from tnlx.domain.errors import require
+from tnlx.infrastructure import enterprise
 from tnlx.infrastructure.https_io import valid_https_url
 from tnlx.infrastructure.local_files import contents
 from tnlx.infrastructure.profile_store import read_profile
 
-
-MCP_LEVELS = ("off", "diagnostic", "read", "operate", "manage")
+MCP_LEVELS = enterprise.LEVELS
 
 
 def valid_access(value):
@@ -27,12 +27,19 @@ def profile_data(catalog):
 def settings(catalog):
     cfg = catalog.cfg
     raw = profile_data(catalog)
+    limits = enterprise.policy().get("mcp_max", {})
+    groups = {r["group"] for r in catalog.rows if r["group"]}
+    if valid_access(raw.get("mcp_access")):
+        groups.update(raw["mcp_access"])
     return dict(
+        mcp_limits={g: enterprise.ceiling(g, "manage", limits) for g in groups
+                    if limits and enterprise.ceiling(g, "manage", limits) != "manage"},
         mcp_configured="mcp_access" in raw,
         mcp_access=raw.get("mcp_access") if valid_access(raw.get("mcp_access")) else {},
         has_host=bool(cfg["ssh_host"] or cfg["jump_hosts"]),
         has_identity=bool(cfg["ssh_identity_file"]),
         has_url=bool(raw.get("shared_csv_url")),
+        protect_urls=raw.get("protect_urls") is True,
         gui_active_tunnels_height_px=cfg["gui_active_tunnels_height_px"],
         gui_auto_reconnect=cfg["gui_auto_reconnect"],
         dark_mode=catalog.dark,
@@ -70,6 +77,7 @@ def configure(catalog, values, identity):
     cfg = profile_data(catalog)
     labels = {
         "mcp_access": "MCP permissions",
+        "protect_urls": "Protect saved URLs",
         "default_group": "Startup group",
         "pause_on_blur": "Pause in background",
         "autoreload": "Reload CSV automatically",
@@ -105,7 +113,9 @@ def configure(catalog, values, identity):
             cfg[field] = value
             continue
         name = field
-        if field == "ssh_host":
+        if field == "protect_urls":
+            require(value is True)
+        elif field == "ssh_host":
             if value != "":
                 validate_host(value)
         elif field == "jump_hosts":

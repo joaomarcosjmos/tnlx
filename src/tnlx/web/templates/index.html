@@ -5,78 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>tnlx</title>
 
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://unpkg.com/htmx.org@1.9.12"></script>
-<!--
-  json-enc extension: required by the per-row up/down/check buttons,
-  which use hx-ext="json-enc" + hx-vals so the body is sent as JSON
-  (which the FastAPI endpoints parse with Pydantic). Without this
-  script the hx-ext attribute is a no-op and the body goes out as
-  application/x-www-form-urlencoded, which the endpoints reject (422).
--->
-<script src="https://unpkg.com/htmx.org@1.9.12/dist/ext/json-enc.js"></script>
-
-<!-- Restore theme BEFORE first paint to avoid a flash -->
-<script>
-  try {
-    const saved = localStorage.getItem('tnlx-theme');
-    if (saved === 'light') document.documentElement.classList.remove('dark');
-    else document.documentElement.classList.add('dark');
-  } catch (e) { document.documentElement.classList.add('dark'); }
-</script>
-
-<script>
-  /* ── Palette spec ────────────────────────────────────────────────────
-     Single source of truth for tnlx colors. Edit values here; both
-     light and dark surfaces draw from the same scale.                  */
-  tailwind.config = {
-    darkMode: 'class',
-    theme: {
-      extend: {
-        colors: {
-          /* Surfaces — warm-neutral zincs */
-          ink: {
-            50:  '#fafaf9',  /* page bg (light)             */
-            100: '#f4f4f3',  /* panel / hover (light)       */
-            150: '#ececeb',  /* border (light)              */
-            200: '#e4e4e3',
-            400: '#a0a0a0',  /* muted text                  */
-            500: '#737373',  /* secondary text              */
-            700: '#3d3d3d',  /* body text (light)           */
-            800: '#262626',  /* border (dark)               */
-            850: '#1c1c1c',  /* panel / hover (dark)        */
-            900: '#141414',  /* page bg (dark)              */
-            950: '#0a0a0a',  /* deepest                     */
-          },
-          /* State channel — used for left edge + dot + label.
-             Never as a row background.                                 */
-          state: {
-            up:          '#5fd39a',  /* mint                            */
-            upDim:       '#1e3a2e',
-            down:        '#737373',  /* neutral; configured but off     */
-            conflict:    '#f0b03a',  /* amber, only attention state     */
-            conflictDim: '#3d2e0a',
-          },
-          /* Sole interactive accent — focus, search, "check" action.   */
-          accent: {
-            DEFAULT: '#7c83ff',  /* ~oklch(0.72 0.14 270)               */
-            soft:    '#3a3f7a',
-          },
-        },
-        fontFamily: {
-          sans: ['ui-sans-serif', 'Inter', 'SF Pro Text', 'Segoe UI', 'system-ui', 'sans-serif'],
-          mono: ['ui-monospace', 'JetBrains Mono', 'SF Mono', 'Menlo', 'monospace'],
-        },
-        fontSize: {
-          '2xs': ['10.5px', '14px'],
-          'xs':  ['11.5px', '16px'],
-          'sm':  ['12.5px', '18px'],
-          'base':['13.5px', '20px'],
-        },
-      },
-    },
-  };
-</script>
+<meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true,"historyCacheSize":0}'>
+<link rel="stylesheet" href="/static/tailwind.css">
+<script src="/static/theme.js"></script>
+<script src="/static/htmx.min.js"></script>
+<script src="/static/json-enc.js"></script>
 
 <style>
   html, body { background: #0a0a0a; }
@@ -187,7 +120,7 @@
         id="search"
         type="text"
         placeholder="Search ports, services…"
-        oninput="window.tnlxFilterRows(this.value)"
+        data-action="filter"
         class="w-64 h-7 pl-7 pr-12 rounded-md bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 text-sm font-mono placeholder:text-ink-400 dark:placeholder:text-ink-500 focus:border-accent focus:bg-white dark:focus:bg-ink-900 transition-colors" />
       <svg class="absolute left-2 top-1.5 w-3.5 h-3.5 text-ink-400" viewBox="0 0 16 16" fill="none">
         <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.3"/>
@@ -208,7 +141,7 @@
       hx-get="/api/doctor"
       hx-target="#doctor-body"
       hx-swap="innerHTML"
-      onclick="document.getElementById('doctor').setAttribute('aria-hidden','false')"
+      data-action="diagnose"
       class="flex items-center gap-1.5 h-7 px-2 rounded-md border border-ink-150 dark:border-ink-800 hover:border-ink-200 dark:hover:border-ink-700 hover:bg-ink-100 dark:hover:bg-ink-850 text-xs font-medium transition-colors">
       <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
         <path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -228,7 +161,7 @@
 
     <button id="btn-settings"
             type="button"
-            onclick="document.getElementById('settings').setAttribute('aria-hidden','false'); document.getElementById('form').setAttribute('aria-hidden','true');"
+            data-action="settings"
             class="w-7 h-7 grid place-items-center rounded-md border border-ink-150 dark:border-ink-800 hover:border-ink-200 dark:hover:border-ink-700 hover:bg-ink-100 dark:hover:bg-ink-850 transition-colors"
             aria-label="Settings">
       <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
@@ -272,15 +205,15 @@
                 hx-target="#status-table"
                 hx-swap="innerHTML"
                 hx-push-url="/"
-                onclick="window.tnlxSelectPill('env', '')"
+                data-action="env"
                 class="env-pill {% if not request.query_params.get('group') %}is-active{% endif %} px-2 h-6 rounded text-xs font-medium grid place-items-center">All</button>
         {% for g in groups %}
         <button type="button" data-pill-value="{{ g }}"
-                hx-get="/partials/status-table?group={{ g }}"
+                hx-get="/partials/status-table?group={{ g|urlencode }}"
                 hx-target="#status-table"
                 hx-swap="innerHTML"
-                hx-push-url="/?group={{ g }}"
-                onclick="window.tnlxSelectPill('env', '{{ g }}')"
+                hx-push-url="/?group={{ g|urlencode }}"
+                data-action="env"
                 class="env-pill {% if request.query_params.get('group') == g %}is-active{% endif %} px-2 h-6 rounded text-xs font-medium grid place-items-center">{{ g }}</button>
         {% endfor %}
       </nav>
@@ -288,7 +221,7 @@
       <!-- Free text filter — also pushed to URL (?q=) so it's bookmarkable -->
       <input id="freetext" type="text" placeholder="filter…"
              value="{{ request.query_params.get('q', '') }}"
-             oninput="window.tnlxFilterRows(this.value); window.tnlxSyncQ(this.value)"
+             data-action="search"
              class="w-44 h-6 px-2 rounded bg-ink-100 dark:bg-ink-850 border border-ink-150 dark:border-ink-800 text-xs font-mono placeholder:text-ink-400 focus:border-accent focus:bg-white dark:focus:bg-ink-900" />
 
       <span class="mx-1 w-px h-4 bg-ink-150 dark:bg-ink-800"></span>
@@ -301,11 +234,11 @@
            server doesn't yet take ?state= so we don't push it as a query
            param. This keeps swaps instant regardless of CSV size. #}
         <button type="button" data-pill-value=""
-                onclick="window.tnlxSelectPill('state', ''); window.tnlxFilterByState('')"
+                data-action="state"
                 class="env-pill {% if not current_state %}is-active{% endif %} px-2 h-6 rounded text-xs font-medium grid place-items-center">All</button>
         {% for st, lbl, dot in [('up','Active','bg-state-up'), ('down','Down','bg-ink-400/50'), ('conflict','Conflict','bg-state-conflict')] %}
         <button type="button" data-pill-value="{{ st }}"
-                onclick="window.tnlxSelectPill('state', '{{ st }}'); window.tnlxFilterByState('{{ st }}')"
+                data-action="state"
                 class="env-pill {% if current_state == st %}is-active{% endif %} px-2 h-6 rounded text-xs font-medium flex items-center gap-1">
           <span class="w-1.5 h-1.5 rounded-full {{ dot }}"></span>{{ lbl }}
         </button>
@@ -316,7 +249,7 @@
 
       <!-- Add tunnel -->
       <button type="button"
-              onclick="window.tnlxOpenForm(null)"
+              data-action="add"
               class="flex items-center gap-1.5 h-6 px-2 rounded text-xs font-medium border border-ink-150 dark:border-ink-800 hover:border-accent hover:text-accent transition-colors">
         <svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         <span>Add</span>
@@ -337,19 +270,19 @@
         #}
         <button
           hx-post="/api/up"
-          hx-vals='{"target": "{{ current_group }}"}'
+          hx-vals='{"target": {{ current_group|tojson }}}'
           hx-ext="json-enc"
           hx-headers='{"Content-Type": "application/json"}'
           hx-swap="none"
-          hx-on::after-request="htmx.trigger('#status-table', 'tnlx:refresh')"
+          data-refresh
           class="h-6 px-2 rounded text-2xs font-medium border border-ink-150 dark:border-ink-800 hover:border-state-up/60 hover:text-state-up transition-colors">▶ Start all</button>
         <button
           hx-post="/api/down"
-          hx-vals='{"target": "{{ current_group }}"}'
+          hx-vals='{"target": {{ current_group|tojson }}}'
           hx-ext="json-enc"
           hx-headers='{"Content-Type": "application/json"}'
           hx-swap="none"
-          hx-on::after-request="htmx.trigger('#status-table', 'tnlx:refresh')"
+          data-refresh
           class="h-6 px-2 rounded text-2xs font-medium border border-ink-150 dark:border-ink-800 hover:border-ink-400 hover:text-ink-700 dark:hover:text-ink-200 transition-colors">■ Stop all</button>
       </div>
       {% endif %}
@@ -416,7 +349,7 @@
       <h2 class="text-sm font-semibold text-ink-900 dark:text-ink-100">Doctor</h2>
       <span class="flex-1"></span>
       <button class="text-2xs font-mono text-ink-400 dark:text-ink-500 hover:text-ink-700 dark:hover:text-ink-200"
-              onclick="document.getElementById('doctor').setAttribute('aria-hidden','true')">close ×</button>
+              data-action="close-doctor">close ×</button>
     </div>
 
     <div id="doctor-body" class="p-3 space-y-2 overflow-y-auto" style="max-height: calc(100vh - 88px)">
@@ -438,7 +371,7 @@
       <h2 class="text-sm font-semibold text-ink-900 dark:text-ink-100">Settings</h2>
       <span class="flex-1"></span>
       <button type="button" class="text-2xs font-mono text-ink-400 dark:text-ink-500 hover:text-ink-700 dark:hover:text-ink-200"
-              onclick="document.getElementById('settings').setAttribute('aria-hidden','true')">close ×</button>
+              data-action="close-settings">close ×</button>
     </div>
 
     <form hx-patch="/api/config" hx-swap="none"
@@ -453,7 +386,7 @@
             {% for s in [1, 5, 15, 30] %}
             <label class="relative">
               <input type="radio" name="refresh_interval" value="{{ s }}" class="peer sr-only" {% if (settings.refresh_interval or 5) == s %}checked{% endif %}
-                     onchange="window.tnlxSetInterval({{ s }})" />
+                     data-interval />
               <span class="setting-int peer-checked:bg-white dark:peer-checked:bg-ink-800 peer-checked:text-ink-900 dark:peer-checked:text-ink-100 px-2 h-6 rounded text-2xs font-mono cursor-pointer block leading-6 text-center">{{ s }}s</span>
             </label>
             {% endfor %}
@@ -535,7 +468,7 @@
                 hx-post="/api/down-all"
                 hx-swap="none"
                 hx-confirm="Stop ALL running tunnels?"
-                hx-on::after-request="htmx.trigger('#status-table', 'tnlx:refresh')"
+                data-refresh
                 class="h-7 px-2 rounded text-xs font-medium border border-state-conflict/30 text-state-conflict hover:bg-state-conflict/10 transition-colors ml-auto">Stop all tunnels</button>
       </section>
     </form>
@@ -554,7 +487,7 @@
       <span id="form-target" class="font-mono text-2xs text-ink-400 dark:text-ink-500"></span>
       <span class="flex-1"></span>
       <button type="button" class="text-2xs font-mono text-ink-400 dark:text-ink-500 hover:text-ink-700 dark:hover:text-ink-200"
-              onclick="document.getElementById('form').setAttribute('aria-hidden','true')">close ×</button>
+              data-action="close-form">close ×</button>
     </div>
 
     <form id="tunnel-form"
@@ -562,7 +495,7 @@
           hx-ext="json-enc" hx-headers='{"Content-Type": "application/json"}'
           hx-swap="none"
           hx-include="#env-group-hidden"
-          hx-on::after-request="if(event.detail.successful){htmx.trigger('#status-table','tnlx:refresh'); this.reset();}"
+          data-refresh
           class="px-4 py-3 space-y-3 overflow-y-auto" style="max-height: calc(100vh - 88px)">
       <input type="hidden" name="_edit_target" value="" />
 
@@ -607,7 +540,7 @@
       <div class="flex items-center gap-2 pt-1">
         <button type="submit" class="h-7 px-3 rounded text-xs font-medium bg-accent text-white hover:bg-accent/90 transition-colors">Save</button>
         <button type="button"
-                onclick="document.getElementById('form').setAttribute('aria-hidden','true')"
+                data-action="close-form"
                 class="h-7 px-3 rounded text-xs font-medium border border-ink-150 dark:border-ink-800 hover:bg-ink-100 dark:hover:bg-ink-850 transition-colors">Cancel</button>
         <span class="flex-1"></span>
         <button id="form-delete" type="button"
@@ -618,313 +551,9 @@
 </div>
 
 <!-- ════════════════════════════════════════════════════════════════════════
-     SMALL INLINE BEHAVIORS
+     LOCAL INTERACTIONS
      ──────────────────────────────────────────────────────────────────── -->
-<script>
-  // Theme toggle
-  document.getElementById('btn-theme').addEventListener('click', () => {
-    document.documentElement.classList.toggle('dark');
-    try { localStorage.setItem('tnlx-theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light'); } catch (e) {}
-  });
-
-  // Cmd/Ctrl+K → focus search
-  document.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-      e.preventDefault();
-      document.getElementById('search').focus();
-    }
-  });
-
-  // ── Unified filter state ──────────────────────────────────────────────
-  // Single source of truth for what's currently filtered. Read by
-  // tnlxApplyFilters, written by the pill/search/freetext handlers.
-  // Survives HTMX swaps (the swap only replaces tbody rows; this object
-  // lives on window).
-  window.tnlxState = { state: '', q: '' };
-
-  // ── Apply filters ─────────────────────────────────────────────────────
-  // Single pass over the table. Reads tnlxState, decides per-row whether
-  // it should be visible. Sets/clears the .hidden Tailwind utility and
-  // refreshes the counters in one shot. Idempotent — call as often as
-  // you want.
-  window.tnlxApplyFilters = function () {
-    const { state, q } = window.tnlxState;
-    let visible = 0, up = 0, down = 0, conflict = 0;
-    document.querySelectorAll('#status-table tbody tr.row').forEach(tr => {
-      const rowState = tr.dataset.state || '';
-      const hay = tr.dataset.haystack || '';
-      if      (rowState === 'up')       up++;
-      else if (rowState === 'conflict') conflict++;
-      else                              down++;
-      const stateOk = !state || rowState === state;
-      const textOk  = !q     || hay.includes(q);
-      if (stateOk && textOk) { tr.classList.remove('hidden'); visible++; }
-      else                   { tr.classList.add('hidden'); }
-    });
-    const setText = (id, n) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = n;
-    };
-    setText('visible-count', visible);
-    setText('up-count', up);
-    setText('down-count', down);
-    setText('conflict-count', conflict);
-  };
-
-  // ── Public filter mutators ────────────────────────────────────────────
-  // tnlxFilterRows + tnlxFilterByState are the legacy names called from
-  // inline onclick/oninput attributes in the template. They're kept as
-  // thin shims over tnlxApplyFilters so the DOM doesn't need to change.
-  window.tnlxFilterRows = function (q) {
-    window.tnlxState.q = (q || '').trim().toLowerCase();
-    // Keep the two filter inputs in sync without focus-jacking.
-    const a = document.getElementById('search');
-    const b = document.getElementById('freetext');
-    if (a && b && document.activeElement !== a && document.activeElement !== b) {
-      a.value = b.value = window.tnlxState.q;
-    }
-    window.tnlxApplyFilters();
-  };
-
-  window.tnlxFilterByState = function (state) {
-    window.tnlxState.state = state || '';
-    window.tnlxApplyFilters();
-  };
-
-  // Push the freetext filter into the URL as ?q= (bookmarkable).
-  window.tnlxSyncQ = function (q) {
-    const url = new URL(window.location.href);
-    if (q) url.searchParams.set('q', q); else url.searchParams.delete('q');
-    history.replaceState(null, '', url.toString());
-  };
-
-  // ── Pill selection ────────────────────────────────────────────────────
-  // env pill: toggle .is-active visually, update hidden input that the
-  //   HTMX polling reads (so polling continues with the chosen env).
-  // state pill: toggle .is-active, update tnlxState.state, reapply.
-  window.tnlxSelectPill = function (groupName, value) {
-    document.querySelectorAll(`[data-pill-group="${groupName}"] [data-pill-value]`)
-      .forEach(el => {
-        const on = (el.getAttribute('data-pill-value') === value);
-        el.classList.toggle('is-active', on);
-      });
-    if (groupName === 'env') {
-      const hidden = document.getElementById('env-group-hidden');
-      if (hidden) hidden.value = value;
-    }
-    if (groupName === 'state') {
-      window.tnlxState.state = value || '';
-      window.tnlxApplyFilters();
-    }
-  };
-
-  // Kept for backwards-compat with the old API; alias of tnlxApplyFilters.
-  window.tnlxUpdateCounts = window.tnlxApplyFilters;
-
-  // ── Re-apply after every HTMX swap of the status table ────────────────
-  // Single handler, listening to both afterSwap (DOM injected) and
-  // afterSettle (animations done). One of them firing is enough — both
-  // is fine because tnlxApplyFilters is idempotent.
-  const reapply = (evt) => {
-    const tgt = evt && evt.target;
-    if (tgt && tgt.id === 'status-table') window.tnlxApplyFilters();
-  };
-  document.body.addEventListener('htmx:afterSwap',   reapply);
-  document.body.addEventListener('htmx:afterSettle', reapply);
-
-  // ── Initial-load priming ──────────────────────────────────────────────
-  // Pick up ?q=, ?state=, ?group= from the URL and apply once the DOM
-  // is ready. Keeps bookmark-with-filter behaviour working.
-  window.addEventListener('DOMContentLoaded', () => {
-    const params = new URLSearchParams(location.search);
-    const q = params.get('q');
-    const st = params.get('state');
-    if (q)  window.tnlxFilterRows(q);
-    if (st) window.tnlxSelectPill('state', st);
-    window.tnlxApplyFilters();
-  });
-
-  // ── Form: open for new / edit ─────────────────────────────────────────
-  window.tnlxOpenForm = function (target /* "GROUP/SERVICE" or null */) {
-    const form = document.getElementById('tunnel-form');
-    const titleEl = document.getElementById('form-title');
-    const targetEl = document.getElementById('form-target');
-    const deleteBtn = document.getElementById('form-delete');
-    form.reset();
-    form._edit_target.value = target || '';
-
-    if (target) {
-      // Find the row in the table and seed the form from its data attrs.
-      const safe = target.replace('/', '-');
-      const row = document.getElementById('row-' + safe);
-      if (row) {
-        form.group.value       = row.dataset.group;
-        form.service.value     = row.dataset.service;
-        form.local_port.value  = row.dataset.localPort;
-        form.remote_ip.value   = row.dataset.remoteIp;
-        form.remote_port.value = row.dataset.remotePort;
-      }
-      titleEl.textContent = 'Edit tunnel';
-      targetEl.textContent = '· ' + target;
-      deleteBtn.classList.remove('hidden');
-      // Switch the form to PUT for edits.
-      form.setAttribute('hx-put',  '/api/tunnels/' + target);
-      form.removeAttribute('hx-post');
-      // Wire delete to the matching DELETE endpoint.
-      deleteBtn.setAttribute('hx-delete', '/api/tunnels/' + target);
-      deleteBtn.setAttribute('hx-target', '#status-table');
-      deleteBtn.setAttribute('hx-swap', 'innerHTML');
-      deleteBtn.setAttribute('hx-confirm', 'Delete ' + target + '?');
-    } else {
-      titleEl.textContent = 'New tunnel';
-      targetEl.textContent = '';
-      deleteBtn.classList.add('hidden');
-      form.setAttribute('hx-post', '/api/tunnels');
-      form.removeAttribute('hx-put');
-    }
-    // Let HTMX pick up the swapped attributes.
-    if (window.htmx) window.htmx.process(form);
-    if (window.htmx) window.htmx.process(deleteBtn);
-
-    document.getElementById('settings').setAttribute('aria-hidden','true');
-    document.getElementById('form').setAttribute('aria-hidden','false');
-    setTimeout(() => form.service.focus(), 50);
-    updateFormPreview();
-  };
-
-  function updateFormPreview() {
-    const f = document.getElementById('tunnel-form');
-    const lp = f.local_port.value || '????';
-    const ip = f.remote_ip.value || '0.0.0.0';
-    const rp = f.remote_port.value || '????';
-    document.getElementById('form-preview').innerHTML =
-      'ssh -L <span class="text-accent">' + lp + '</span>:<span class="text-ink-500">' + ip + ':' + rp + '</span>';
-  }
-  document.getElementById('tunnel-form').addEventListener('input', updateFormPreview);
-
-  // Toggles: flip data-on + sync the matching hidden input for form submit.
-  document.querySelectorAll('.toggle').forEach(t => {
-    t.addEventListener('click', () => {
-      const on = t.getAttribute('data-on') === 'true' ? 'false' : 'true';
-      t.setAttribute('data-on', on);
-      const hidden = t.parentElement.querySelector('input[type=hidden]');
-      if (hidden) hidden.value = (on === 'true') ? '1' : '0';
-    });
-  });
-
-  // Delegate row edit/delete clicks (handlers are wired via HTMX too, but
-  // we open the form for edit and confirm for delete in JS).
-  document.body.addEventListener('click', (e) => {
-    const editBtn = e.target.closest('[data-edit]');
-    if (editBtn) { window.tnlxOpenForm(editBtn.getAttribute('data-edit')); return; }
-  });
-
-  // N → new tunnel (when not typing in a field)
-  document.addEventListener('keydown', (e) => {
-    const inField = e.target && ['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName);
-    if (inField) return;
-    if (e.key.toLowerCase() === 'n') {
-      e.preventDefault();
-      window.tnlxOpenForm(null);
-    }
-  });
-
-  // Server can also close the form after a successful save by responding
-  // with HX-Trigger: tnlx:formSaved.
-  document.body.addEventListener('tnlx:formSaved', () => {
-    document.getElementById('form').setAttribute('aria-hidden','true');
-  });
-
-  // ── Settings: live wiring ─────────────────────────────────────────────
-  // Most settings are persisted via PATCH /api/config when the user
-  // clicks Save. But several of them also have to TAKE EFFECT on the
-  // current page without a reload.
-
-  // Refresh interval: rewrite the hx-trigger on #status-table so polling
-  // changes immediately. Also persist the choice as the body data attr so
-  // the next tunnel start/stop computes the right value.
-  window.tnlxSetInterval = function (s) {
-    const el = document.getElementById('status-table');
-    if (!el) return;
-    el.setAttribute('hx-trigger', `every ${s}s, tnlx:refresh`);
-    document.body.setAttribute('data-refresh-interval', String(s));
-    if (window.htmx && htmx.process) htmx.process(el);
-  };
-
-  // Pause polling while the window is in the background. We do this by
-  // briefly removing the trigger when the document hides and restoring
-  // it when it shows again. Cheap, reversible, no extension needed.
-  (function () {
-    document.addEventListener('visibilitychange', () => {
-      if (document.body.getAttribute('data-pause-on-blur') !== 'true') return;
-      const el = document.getElementById('status-table');
-      if (!el) return;
-      const seconds = document.body.getAttribute('data-refresh-interval') || '5';
-      if (document.hidden) el.setAttribute('hx-trigger', 'tnlx:refresh');
-      else                 el.setAttribute('hx-trigger', `every ${seconds}s, tnlx:refresh`);
-      if (window.htmx && htmx.process) htmx.process(el);
-    });
-  })();
-
-  // Default env filter: applied at load IF the URL doesn't already carry
-  // a ?group= choice. Persists via app_config.json/settings.default_group
-  // and the template renders it onto data-default-group.
-  (function () {
-    const params = new URLSearchParams(location.search);
-    if (params.get('group')) return;
-    const def = document.body.getAttribute('data-default-group') || '';
-    if (!def) return;
-    window.tnlxSelectPill('env', def);
-    // Trigger an HTMX swap so the table reloads filtered.
-    const hidden = document.getElementById('env-group-hidden');
-    if (hidden) hidden.value = def;
-    htmx.trigger('#status-table', 'tnlx:refresh');
-  })();
-
-  // Confirm before delete: gate every "delete" button (data-confirm
-  // attribute set/removed) according to the toggle. Re-applied after
-  // every table swap because the buttons are replaced.
-  function applyConfirmDelete() {
-    const on = document.body.getAttribute('data-confirm-delete') === 'true';
-    document.querySelectorAll('#status-table [hx-delete]').forEach(btn => {
-      if (on) btn.setAttribute('hx-confirm', 'Delete ' + (btn.closest('tr')?.dataset.group || '?') + '/' + (btn.closest('tr')?.dataset.service || '?') + '?');
-      else    btn.removeAttribute('hx-confirm');
-      if (window.htmx && htmx.process) htmx.process(btn);
-    });
-  }
-  document.body.addEventListener('htmx:afterSwap', (evt) => {
-    if (evt.target && evt.target.id === 'status-table') applyConfirmDelete();
-  });
-  window.addEventListener('DOMContentLoaded', applyConfirmDelete);
-
-  // Show latency column: class on <body> drives the CSS rule.
-  window.tnlxToggleLatency = function (show) {
-    document.body.classList.toggle('tnlx-no-latency', !show);
-  };
-
-  // Toggle widget: any element with [data-toggle="<key>"] flips state on
-  // click. The matching hidden input (name=<key>, value=1|0) is updated
-  // so the form submit ships the right value. Side-effect wiring (e.g.
-  // tnlxToggleLatency, pause-on-blur attr) happens here so the change is
-  // live BEFORE the user clicks Save.
-  (function () {
-    document.body.addEventListener('click', (e) => {
-      const t = e.target.closest('[data-toggle]');
-      if (!t) return;
-      const on = t.getAttribute('data-on') !== 'true';
-      t.setAttribute('data-on', on ? 'true' : 'false');
-      const key = t.getAttribute('data-toggle');
-      const hidden = t.parentElement.querySelector(`input[name="${key}"]`);
-      if (hidden) hidden.value = on ? '1' : '0';
-      if (key === 'show_latency')   window.tnlxToggleLatency(on);
-      if (key === 'pause_on_blur')  document.body.setAttribute('data-pause-on-blur', on ? 'true' : 'false');
-      if (key === 'confirm_delete') {
-        document.body.setAttribute('data-confirm-delete', on ? 'true' : 'false');
-        applyConfirmDelete();
-      }
-    });
-  })();
-</script>
+<script src="/static/app.js"></script>
 
 </body>
 </html>
