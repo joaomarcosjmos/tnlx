@@ -12,6 +12,7 @@ import pytest
 pytest.importorskip("mcp")
 from tnlx import app_config, desktop_management, state
 from tnlx import mcp_server as server
+from tnlx.application.updates import VERSION
 from tnlx.constants import CSV_HEADER_LINE
 
 ROW = dict(group="DEV", service="db", local_port=15432, remote_ip="localhost", remote_port=5432)
@@ -336,21 +337,23 @@ def test_real_stdio(tmp_path, packaged):
             check=True,
         )
         status = json.loads(check.stdout)
-        assert status["ssh_required"] and status["tunnel_count"] == 0 and status["tools"] == 4
+        assert status["ssh_required"] and status["tunnel_count"] == 0 and status["tools"] == 6
         assert not (tmp_path / "app_config.json").exists()
-        params = StdioServerParameters(**shared)
+        params = StdioServerParameters(**shared, env={"TNLX_UPDATES": "offline", "LOCALAPPDATA": str(tmp_path), "HOME": str(tmp_path)})
 
     async def run():
         async with stdio_client(params) as streams, ClientSession(*streams) as client:
             await client.initialize()
             names = {t.name for t in (await client.list_tools()).tools}
-            assert names == {"setup_status", "config_get", "ssh_diagnose_local", "tunnels_status"}
+            assert names == {"setup_status", "config_get", "ssh_diagnose_local", "tunnels_status",
+                             "app_version", "app_check_update"}
 
             async def call(name):
                 result = await client.call_tool(name, {})
                 assert not result.isError, result
                 return ok(json.loads(result.content[0].text))
 
+            assert (await call("app_version"))["current_version"] == VERSION
             assert not (await call("config_get"))["initialized"]
             assert (await call("setup_status"))["tunnel_count"] == 0
             assert not (await call("ssh_diagnose_local"))["authentication_tested"]

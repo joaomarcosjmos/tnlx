@@ -436,3 +436,118 @@ def test_language_survives_port_changes_without_profile_edits(tmp_path, runner, 
             assert second.invoke("language", {})["language"] == choice
     assert not runner.invoke("language", {"language": "../bad"})["ok"]
     assert not (tmp_path / "app_config.json").exists()
+
+
+@pytest.mark.skipif(sys.platform not in ("win32", "darwin"), reason="Portable launcher platforms")
+def test_mcp_stages_and_activates_on_reconnect(portable_package, tmp_path):
+    """Exercise the packaged stdio transport, shared cache and real bootstrap."""
+    import asyncio
+    import socket
+    from hashlib import sha256
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    pytest.importorskip("mcp")
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    from tnlx.application.updates import VERSION
+
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    (profile / "app_config.json").write_text('{"ssh_host":"jump.test","custom":123}')
+    (profile / "tuneis.csv").write_text("LAB;test;2123;example.test;80\n")
+    (profile / "tuneis.local.csv").write_text("LAB;db;2124;example.test;443\n")
+
+    def snapshot():
+        return {p.name: p.read_bytes() for p in profile.iterdir()}
+
+    before = snapshot()
+    key = Ed25519PrivateKey.generate()
+    release = tmp_path / "release.pyz"
+    with ZipFile(portable_package) as source, ZipFile(release, "w") as target:
+        for name in source.namelist():
+            data = source.read(name)
+            if name == "tnlx/application/updates.py":
+                data = data.replace(VERSION.encode(), b"99.1.0")
+            target.writestr(name, data)
+    message = f"tnlx-v1 99.1.0 {sha256(release.read_bytes()).hexdigest()}".encode()
+    (tmp_path / "tnlx.sig").write_bytes(message + b" " + key.sign(message).hex().encode())
+    # Only the test process sees this temporary release key and simulated OS consent.
+    driver = """
+import sys
+from pathlib import Path
+original, public = sys.argv[1:]
+root = Path(original).parent
+sys.path.insert(0, original)
+from tnlx.application import updates
+from tnlx.infrastructure import local_approval
+from tnlx.mcp_server import main
+updates.PUBLIC = public
+updates.download = lambda url, limit: (root / ("tnlx.sig" if url.endswith(".sig") else "release.pyz")).read_bytes()
+local_approval.confirm = lambda message: "99.1.0" in message
+main()
+"""
+    restart = """
+import sys
+original, public = sys.argv[1:]
+sys.path.insert(0, original)
+import _tnlx_update as bootstrap
+bootstrap.PUBLIC = public
+sys.argv[:] = [original, "--mcp"]
+bootstrap.launch(bootstrap.VERSION)
+raise AssertionError("cached release not activated")
+"""
+
+    async def session(script):
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-I", "-c", script, str(portable_package), key.public_key().public_bytes_raw().hex()],
+            env={
+                "TNLX_MCP_APP_UPDATES": "1",
+                "TNLX_MCP_PROFILE": str(profile),
+                "TNLX_UPDATES": "offline" if script == restart else "",
+                "LOCALAPPDATA": str(tmp_path), "APPDATA": str(tmp_path),
+                "USERPROFILE": str(tmp_path), "HOME": str(tmp_path),
+            },
+        )
+        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+
+            async def call(name, **args):
+                reply = await client.call_tool(name, args)
+                assert not reply.isError
+                data = json.loads(reply.content[0].text)
+                assert data["_exit_code"] == 0, data
+                return data
+
+            if script == restart:
+                assert (await call("app_version"))["result"]["current_version"] == "99.1.0"
+                assert "app_update" not in await call("setup_status")
+                return
+            tools = {tool.name for tool in (await client.list_tools()).tools}
+            assert "app_update" in tools and "tunnel_up" not in tools
+            for _ in range(50):
+                reply = await call("setup_status")
+                if "app_update" in reply:
+                    break
+                await asyncio.sleep(0.05)
+            assert reply["app_update"]["available_version"] == "99.1.0"
+            assert (await call("app_check_update"))["result"]["status"] == "available"
+            result = await call("app_update", version="99.1.0", confirm=True)
+            assert result["result"]["restart_required"]
+            assert (await call("app_version"))["result"]["current_version"] == VERSION
+            assert (await call("setup_status"))["app_update"]["restart_required"]
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        with socket.create_connection(listener.getsockname(), timeout=3) as connection:
+            peer, _ = listener.accept()
+            with peer:
+                peer.settimeout(3)
+                for script in (driver, restart):
+                    asyncio.run(asyncio.wait_for(session(script), 30))
+                    connection.sendall(b"x")
+                    assert peer.recv(1) == b"x"
+                    assert snapshot() == before

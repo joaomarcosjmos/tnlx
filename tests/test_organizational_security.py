@@ -16,6 +16,7 @@ def test_default_mcp_has_only_diagnostic_tools(monkeypatch):
     monkeypatch.delenv("TNLX_MCP_MODE", raising=False)
     assert set(mcp_server.registered_tools()) == {
         "setup_status", "config_get", "ssh_diagnose_local", "tunnels_status",
+        "app_version", "app_check_update",
     }
 
 

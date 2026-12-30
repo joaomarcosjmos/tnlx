@@ -8,7 +8,7 @@
 
 Connect from the desktop, automate with the CLI, or give an MCP assistant limited access to your local profile.
 
-[![Version 1.6.0](https://img.shields.io/badge/version-1.6.0-2563eb?style=flat-square)](pyproject.toml)
+[![Version 1.6.1](https://img.shields.io/badge/version-1.6.1-2563eb?style=flat-square)](pyproject.toml)
 [![Windows and macOS](https://img.shields.io/badge/portable-Windows%20%7C%20macOS-334155?style=flat-square)](#quick-start)
 [![MCP access levels](https://img.shields.io/badge/MCP-5%20access%20levels-6d28d9?style=flat-square)](#mcp-permissions)
 [![MIT license](https://img.shields.io/badge/license-MIT-0f766e?style=flat-square)](LICENSE)
@@ -201,10 +201,11 @@ Access reductions apply on the next request and when a pending action returns fr
 
 | Minimum level | Tools |
 | --- | --- |
-| Diagnostics | `setup_status`, `config_get`, `ssh_diagnose_local`, `tunnels_status` |
+| Diagnostics | `setup_status`, `config_get`, `ssh_diagnose_local`, `tunnels_status`, `app_version`, `app_check_update` |
 | Read only | `tunnels_list` |
 | Operate | `tunnel_up`, `tunnel_down` |
 | Manage | `config_prepare`, `tunnels_prepare`, `config_apply`, `config_cancel` |
+| [Application update permission](#update-from-an-mcp-client) | `app_update` |
 
 The server advertises tools for the highest permitted level and checks the requested environment on each operation. Each new proposal replaces the previous one. Review the actual destinations and settings in the local confirmation window.
 
@@ -292,6 +293,20 @@ The portable Windows and macOS launchers check [stable releases](https://github.
 
 The portable update covers the React interface and Python engine. Private catalogs have their [own update process](#private-catalogs-on-onedrive). For launcher or runtime changes, or installations older than 1.3.0, extract the new ZIP into a separate folder and reuse your profile. Regenerate MCP configuration if the client points to an old launcher.
 
+### Update from an MCP client
+
+The portable MCP server on Windows and macOS checks the signed stable manifest in the background when it starts and every 15 minutes. A successful tool response can include an `app_update` field alongside the usual result. The assistant can surface the notice on your next interaction. There is no browser window or unsolicited chat message.
+
+> Check for a TN-LX application update. Tell me the running version, the available version and whether a restart is pending. Ask before downloading anything. Leave all tunnels connected.
+
+1. Call `app_version` to see the running version and any verified update already staged locally. Call `app_check_update` to verify the latest stable manifest on demand. A failed check is reported separately from an up-to-date installation.
+2. If `can_update` is true, review the version. After you agree, the assistant can call `app_update` with that exact `version` and `confirm: true`. Approve the separate prompt on the computer running TN-LX. Declining, timing out or failing verification leaves the running version in place.
+3. When `restart_required` is true, reconnect the TN-LX MCP server in your client and call `app_version` again. The verified program is shared with the portable desktop launcher for this OS account. Running sessions keep their current code until restarted. No tunnel restart or catalog import is required.
+
+**Permissions** · An enabled profile can check versions. The update request is available by default with effective **Manage** access. To allow application updates without granting tunnel or configuration changes, set `TNLX_MCP_APP_UPDATES` to `"1"` in the TN-LX server environment in your MCP client. Set it to `"0"` to prevent MCP update requests even with **Manage**. Reconnect after changing the environment. This option cannot enable a disabled profile or bypass local confirmation. The offline and original modes below disable online checks and downloads. Source installations can check versions manually and use their normal installation method to upgrade.
+
+**First upgrade from 1.6.0 or earlier** · Older MCP servers do not have these tools. Once 1.6.1 or later is available on the stable channel, start your existing portable launcher once with `--sem-navegador` from the extracted folder. For the English launchers use `& ".\Start Windows.cmd" --sem-navegador` in PowerShell or `./Start\ Mac.command --sem-navegador` in a macOS terminal. Use the actual launcher name if it differs. After startup, stop that temporary local server with Ctrl+C and reconnect MCP. Keep the private session address out of chat and logs.
+
 <details>
 <summary><strong>Offline operation and recovery</strong></summary>
 
@@ -370,7 +385,7 @@ npm --prefix desktop run tauri build
 
 Align the Python, desktop and Tauri versions. Run the tests and build the React interface. Run `python desktop/build_local.py --sign` with the Base64 Ed25519 seed supplied through protected standard input. Keep the signing key outside the source tree.
 
-Publish `tnlx-local.pyz` and `tnlx.sig` together under the matching stable tag, such as `v1.6.0`. Attach both portable ZIPs for new installations. Verify that every package excludes personal profiles, private catalogs and credentials.
+Publish `tnlx-local.pyz` and `tnlx.sig` together under the matching stable tag, such as `v1.6.1`. Attach both portable ZIPs for new installations. Verify that every package excludes personal profiles, private catalogs and credentials.
 
 </details>
 

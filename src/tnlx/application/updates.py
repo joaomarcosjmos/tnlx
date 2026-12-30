@@ -20,7 +20,7 @@ from ..infrastructure.update_cache import LIMIT, cache_dir, cached_archive, mark
 from ..infrastructure.update_verification import PUBLIC, require_archive, verify_manifest
 
 ERRORS = (OSError, ValueError, HTTPException, InvalidSignature, zipfile.BadZipFile)
-VERSION = "1.6.0"
+VERSION = "1.6.1"
 
 
 def latest_version():
@@ -44,6 +44,28 @@ def stage(cache, fetch, current=VERSION, *, strict=False):
     return None
 
 
+def _download_release(cache, fetch, record, version, digest, authorize=None):
+    body = stable_archive(fetch, ROOT, version, LIMIT)
+    require_archive(body, digest)
+    if authorize:
+        authorize()
+    path = cache / (digest + ".pyz")
+    store(path, body)
+    store(cache / (digest + ".sig"), record)
+    return path
+
+
+def stage_approved(record, authorize):
+    """Pin the approved release and check access again before writing the cache."""
+    version, digest = verify(record)
+    cache = cache_dir()
+    staged = stage(cache, None)
+    if number(version) <= number(staged or VERSION):
+        return
+    cache.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _download_release(cache, download, record, version, digest, authorize)
+
+
 def select(cache, fetch, current=VERSION, *, strict=False):
     """Read immutable versions newest first. Only activate a fully verified pair."""
     chosen = None
@@ -62,12 +84,7 @@ def select(cache, fetch, current=VERSION, *, strict=False):
             record = stable_manifest(fetch, ROOT)
             version, digest = verify(record)
             if number(version) > number(current):
-                body = stable_archive(fetch, ROOT, version, LIMIT)
-                require_archive(body, digest)
-                path = cache / (digest + ".pyz")
-                store(path, body)
-                store(cache / (digest + ".sig"), record)
-                chosen = path
+                chosen = _download_release(cache, fetch, record, version, digest)
     except ERRORS:
         if strict:
             raise

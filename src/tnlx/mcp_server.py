@@ -14,7 +14,7 @@ from mcp.server.fastmcp import FastMCP
 
 from tnlx import cli, mcp_config
 from tnlx.infrastructure import profile_store as app_config
-from tnlx.interfaces import tunnel_commands
+from tnlx.interfaces import mcp_updates, tunnel_commands
 from tnlx.mcp_config import (
     config_apply,
     config_cancel,
@@ -28,32 +28,39 @@ from tnlx.mcp_config import (
 CONFIG_TOOLS = [setup_status, config_get, config_prepare, tunnels_prepare, config_apply, config_cancel]
 
 
-def registered_tools():
+def registered_tools(monitor=None):
     from tnlx.interfaces import mcp_policy
 
     level = mcp_policy.capabilities()
-    names = []
-    if level != "off":
-        names.extend(("setup_status", "config_get", "ssh_diagnose_local", "tunnels_status"))
+    if level == "off":
+        return {}
+    monitor = monitor or mcp_updates.Monitor()
+    names = ["setup_status", "config_get", "ssh_diagnose_local", "tunnels_status"]
     if level in ("read", "operate", "manage"):
         names.append("tunnels_list")
     if level in ("operate", "manage"):
         names.extend(("tunnel_up", "tunnel_down"))
     if level == "manage":
         names.extend(("config_prepare", "tunnels_prepare", "config_apply", "config_cancel"))
-    return {name: getattr(mcp_policy, name) for name in names}
+    tools = {name: monitor.notify(getattr(mcp_policy, name)) for name in names}
+    return {**tools, **monitor.tools(level)}
 
 
 def create_server():
+    monitor = mcp_updates.Monitor()
     server = FastMCP(
         "tnlx",
+        lifespan=monitor.lifespan,
         instructions=(
             "Use setup_status and ssh_diagnose_local for local diagnosis. "
             "Never ask for key contents, passwords or passphrases. "
+            "Mention each new app_update notice once per version and state. When restart_required is true, "
+            "ask the user to reconnect MCP. Only request app_update with explicit user "
+            "consent for the version returned by app_check_update. Never stop tunnels to update. "
             "When interactive tools are available, follow their local approval prompt."
         ),
     )
-    for name, tool in registered_tools().items():
+    for name, tool in registered_tools(monitor).items():
         server.tool(name=name)(tool)
     return server
 

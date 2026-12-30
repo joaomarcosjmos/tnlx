@@ -51,6 +51,7 @@ LAYER_MODULES = (
     "infrastructure/ssh_auth",
     "interfaces/__init__",
     "interfaces/mcp_policy",
+    "interfaces/mcp_updates",
     "interfaces/tunnel_commands",
 )
 
@@ -162,6 +163,7 @@ def sign(target):
     """Read an Ed25519 seed on stdin, never from a tracked file or CLI argument."""
     import base64
     import hashlib
+
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     sys.path.insert(0, str(ROOT.parent / "src"))

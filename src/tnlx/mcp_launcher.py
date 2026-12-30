@@ -31,6 +31,10 @@ async def check(profile):
     from mcp.client.stdio import stdio_client
 
     spec = json.loads(client_config("json", profile))["mcpServers"]["tnlx"]
+    # Setup probes must not initiate network checks or start an update timer.
+    spec.setdefault("env", {})["TNLX_UPDATES"] = (
+        "original" if os.getenv("TNLX_UPDATES") == "original" else "offline"
+    )
     params = StdioServerParameters(**spec)
     async with stdio_client(params) as streams, ClientSession(*streams) as client:
         await client.initialize()
