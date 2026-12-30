@@ -1,4 +1,4 @@
-"""Cabeçalho com logótipo TN-LX e referência institucional."""
+"""TN-LX application header and logo."""
 
 from __future__ import annotations
 
@@ -12,13 +12,13 @@ from tnlx.theme import FONT_UI, get_theme_tokens
 
 
 def logo_path(dark: bool = False) -> Path:
-    """Logótipo para fundo claro (`tnlx_logo.png`) ou escuro (`tnlx_logo_dark.png`)."""
+    """Select the logo for the current background."""
     name = "tnlx_logo_dark.png" if dark else "tnlx_logo.png"
     return ASSETS_DIR / name
 
 
 def load_logo_photo(path: Path, max_height: int = 56) -> Optional[tk.PhotoImage]:
-    """Carrega PNG; reduz por subsample se for muito alto."""
+    """Load a PNG and scale it down to fit the header."""
     if not path.is_file():
         return None
     try:
@@ -35,13 +35,10 @@ def load_logo_photo(path: Path, max_height: int = 56) -> Optional[tk.PhotoImage]
 def build_header_row(
     parent: Any,
     subtitle_var: tk.StringVar,
-    title: str = "túneis ssh",
+    title: str = "SSH tunnels",
     dark: bool = False,
 ) -> None:
-    """
-    Linha superior: logótipo TN-LX (se existir) + texto de contexto.
-    Mantém referência à imagem em parent._tnlx_logo_photo para o GC do Tk.
-    """
+    """Build the header and keep a reference to the image so Tk can display it."""
     tok = get_theme_tokens(dark)
     row = ttk.Frame(parent)
     row.pack(fill=tk.X, pady=(0, 8))
@@ -102,7 +99,7 @@ def build_header_row(
 
 
 def update_header_colors(main_frame: Any, dark: bool) -> None:
-    """Atualiza logo e labels do cabeçalho após mudar tema."""
+    """Refresh the logo and header labels after a theme change."""
     tok = get_theme_tokens(dark)
     logo = getattr(main_frame, "_tnlx_logo_label", None)
     if logo is not None:

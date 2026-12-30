@@ -218,3 +218,21 @@ def test_agent_preferences(s, tmp_path, monkeypatch):
     assert prefs()["agent_status"] == "empty"
     probe.side_effect = subprocess.TimeoutExpired("ssh-add", 1)
     assert prefs()["agent_status"] == "unknown"
+
+
+def test_save_environment_permissions_preserves_profile(s, tmp_path):
+    path = tmp_path / "app_config.json"
+    original = json.loads(path.read_text())
+    assert not send(s)["settings"]["mcp_configured"]
+    assert not stage(s, "settings", mcp_access={"LAB": "root"})["ok"]
+    assert not stage(s, "settings", mcp_access={"other": "manage"})["ok"]
+    proposal = stage(s, "settings", mcp_access={"LAB": "read"})
+    assert json.loads(path.read_text()) == original
+    assert commit(s, proposal)["ok"]
+    assert send(Session(tmp_path))["settings"]["mcp_access"] == {"LAB": "read"}
+    assert json.loads(path.read_text()) == {**original, "mcp_access": {"LAB": "read"}}
+
+    (tmp_path / "tuneis.csv").write_text("QA;test;32121;example.test;80\n")
+    session = Session(tmp_path)
+    assert commit(session, stage(session, "settings", mcp_access={"LAB": "off", "QA": "off"}))["ok"]
+    assert send(session)["settings"]["mcp_access"] == {"LAB": "off", "QA": "off"}

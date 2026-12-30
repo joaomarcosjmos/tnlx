@@ -2,12 +2,22 @@
 
 import json
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from tnlx.constants import CSV_HEADER_LINE
 from tnlx.domain.errors import require
+from tnlx.infrastructure.https_io import valid_https_url
 from tnlx.infrastructure.local_files import contents
 from tnlx.infrastructure.profile_store import read_profile
+
+
+MCP_LEVELS = ("off", "diagnostic", "read", "operate", "manage")
+
+
+def valid_access(value):
+    return isinstance(value, dict) and all(
+        isinstance(group, str) and group and group == group.strip() and level in MCP_LEVELS
+        for group, level in value.items()
+    )
 
 
 def profile_data(catalog):
@@ -18,6 +28,8 @@ def settings(catalog):
     cfg = catalog.cfg
     raw = profile_data(catalog)
     return dict(
+        mcp_configured="mcp_access" in raw,
+        mcp_access=raw.get("mcp_access") if valid_access(raw.get("mcp_access")) else {},
         has_host=bool(cfg["ssh_host"] or cfg["jump_hosts"]),
         has_identity=bool(cfg["ssh_identity_file"]),
         has_url=bool(raw.get("shared_csv_url")),
@@ -40,15 +52,7 @@ def interval(raw):
 
 
 def validate_url(url):
-    parsed = urlsplit(url)
-    require(
-        parsed.scheme in ("https", "http")
-        and parsed.hostname
-        and not parsed.username
-        and not parsed.password
-        and not any(c.isspace() for c in url),
-        "url",
-    )
+    require(valid_https_url(url), "url")
     return url
 
 
@@ -65,28 +69,41 @@ def validate_host(host):
 def configure(catalog, values, identity):
     cfg = profile_data(catalog)
     labels = {
-        "default_group": "Grupo inicial",
-        "pause_on_blur": "Pausa em segundo plano",
-        "autoreload": "Recarregar CSV automaticamente",
-        "ssh_host": "Servidor SSH",
-        "ssh_agent": "Agente SSH",
-        "jump_hosts": "Bastiões por grupo",
-        "dark_mode": "Tema",
-        "gui_auto_reconnect": "Reconexão",
-        "gui_active_tunnels_height_px": "Altura da área de ativos",
-        "refresh_interval": "Intervalo de atualização",
-        "shared_csv_url": "Origem de sincronização",
-        "webhook_url": "Webhook de monitorização",
-        "ssh_user": "Utilizador da interface web",
-        "auto_check": "Verificação automática",
-        "show_latency": "Latência",
-        "confirm_delete": "Confirmação de remoção",
-        "remember": "CSV de arranque",
-        "remove_identity": "Remover chave configurada",
+        "mcp_access": "MCP permissions",
+        "default_group": "Startup group",
+        "pause_on_blur": "Pause in background",
+        "autoreload": "Reload CSV automatically",
+        "ssh_host": "SSH server",
+        "ssh_agent": "SSH agent",
+        "jump_hosts": "Bastions by group",
+        "dark_mode": "Theme",
+        "gui_auto_reconnect": "Reconnection",
+        "gui_active_tunnels_height_px": "Active list height",
+        "refresh_interval": "Refresh interval",
+        "shared_csv_url": "Sync source",
+        "webhook_url": "Monitoring webhook",
+        "ssh_user": "Web interface user",
+        "auto_check": "Automatic check",
+        "show_latency": "Latency",
+        "confirm_delete": "Confirm removal",
+        "remember": "Startup CSV",
+        "remove_identity": "Remove configured key",
     }
     require(set(values) <= labels.keys())
     changes = []
     for field, value in values.items():
+        if field == "mcp_access":
+            require(valid_access(value))
+            previous = cfg.get(field, {})
+            if not valid_access(previous):
+                previous = {}
+            groups = {r["group"] for r in catalog.rows if r["group"]}
+            require(set(value) == groups | set(previous))
+            for group, level in value.items():
+                if previous.get(group) != level:
+                    changes.append(f"MCP | {group} | {level}")
+            cfg[field] = value
+            continue
         name = field
         if field == "ssh_host":
             if value != "":
@@ -133,7 +150,7 @@ def configure(catalog, values, identity):
     if identity:
         require(Path(identity).is_absolute() and Path(identity).is_file(), "identity")
         cfg["ssh_identity_file"] = identity
-        changes.append("Alterar chave privada")
+        changes.append("Change private key")
     require(changes, "unchanged")
     return (json.dumps(cfg, ensure_ascii=False, indent=2) + "\n").encode(), changes
 

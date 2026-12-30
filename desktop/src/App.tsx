@@ -1,3 +1,4 @@
+import { t, locale, languages, useLanguage, detect } from "./i18n";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { version as appVersion } from "../package.json";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -46,18 +47,18 @@ import { PrivateCatalog } from "./PrivateCatalog";
 import { UpdateButton, UpdateNotice, useUpdates } from "./UpdateNotice";
 import { localRequest } from "./local";
 
-const cards = [
-  ["up", "Ativos", Radio],
-  ["down", "Inativos", Power],
-  ["conflict", "Conflitos", TriangleAlert],
-] as const;
-const filters: [string, string][] = [
-  ["", "Todos"],
-  ["invalid", "Inválidos"],
-  ["unknown", "Indisponíveis"],
-  ["external", "Externos"],
-  ["pending", "A verificar"],
-];
+const cards = () => ([
+  ["up", locale === "en-US" ? "Active" : t("Active tunnels"), Radio],
+  ["down", locale === "en-US" ? "Inactive" : t("Inactive tunnels"), Power],
+  ["conflict", t("Conflicts"), TriangleAlert],
+] as const);
+const filters = (): [string, string][] => ([
+  ["", t("All")],
+  ["invalid", t("Invalid")],
+  ["unknown", t("Unavailable")],
+  ["external", t("External")],
+  ["pending", t("Checking")],
+]);
 function statusOf(r: Tunnel) {
   return r.external
     ? "external"
@@ -67,6 +68,7 @@ function statusOf(r: Tunnel) {
 }
 
 export default function App() {
+  const language = useLanguage();
   const [closed, setClosed] = useState(false);
   useEffect(() => {
     if (!localRequest || closed) return;
@@ -79,13 +81,13 @@ export default function App() {
     return (
       <div className="workspace">
         <p className="message">
-          Sessão local encerrada. Pode fechar este separador.
+          {t("Local session ended. You can close this tab.")}
         </p>
       </div>
     );
-  return <Workspace onExit={() => setClosed(true)} />;
+  return <Workspace language={language} onExit={() => setClosed(true)} />;
 }
-function Workspace({ onExit }: { onExit: () => void }) {
+function Workspace({ language, onExit }: { language: ReturnType<typeof useLanguage>; onExit: () => void }) {
   const {
     catalog,
     busy,
@@ -272,14 +274,14 @@ function Workspace({ onExit }: { onExit: () => void }) {
       await navigator.clipboard.writeText(value);
       setNotice(
         format === "url"
-          ? "URL copiada. " + value
-          : "Porta " + value + " copiada",
+          ? t("URL copied. ") + value
+          : t("Port ") + value + t(" copied"),
       );
     } catch {
       setNotice(
         format === "url"
-          ? "Não foi possível copiar a URL."
-          : "Não foi possível copiar a porta " + value,
+          ? t("Could not copy the URL.")
+          : t("Could not copy port ") + value,
       );
     }
   }
@@ -302,17 +304,17 @@ function Workspace({ onExit }: { onExit: () => void }) {
           </span>
           <button
             className="collapse"
-            aria-label={compact ? "Expandir menu" : "Recolher menu"}
+            aria-label={compact ? t("Expand menu") : t("Collapse menu")}
             onClick={() => setCompact(!compact)}
           >
             <PanelLeft size={16} />
           </button>
         </div>
-        <div className="small">AMBIENTES</div>
+        <div className="small">{t("ENVIRONMENTS")}</div>
         <div id="groups">
           {["", ...groups].map((g) => {
             const list = rows.filter((r) => !g || r.group === g),
-              name = g || "Todos";
+              name = g || t("All");
             return (
               <button
                 key={g}
@@ -327,89 +329,91 @@ function Workspace({ onExit }: { onExit: () => void }) {
             );
           })}
         </div>
-        <div className="small">FERRAMENTAS</div>
+        <div className="small">{t("TOOLS")}</div>
         <nav>
           {" "}
           <button
             onClick={() => setPanel({ type: "activity" })}
-            aria-label="Atividade"
+            aria-label={t("Activity")}
           >
             <Activity size={18} />
-            <span>Atividade</span>
+            <span>{t("Activity")}</span>
           </button>
           <button
             disabled={locked}
             onClick={() =>
               checkConfig((checks) => setPanel({ type: "diagnostics", checks }))
             }
-            aria-label="Diagnóstico"
+            aria-label={t("Diagnostics")}
           >
             <ShieldCheck size={18} />
-            <span>Diagnóstico</span>
+            <span>{t("Diagnostics")}</span>
           </button>
           <button
-            aria-label="Gestão"
+            data-tour="management"
+            aria-label={t("Management")}
             disabled={locked}
             onClick={() => setTask({ mode: "menu", group })}
           >
             <SlidersHorizontal size={18} />
-            <span>Gestão</span>
+            <span>{t("Management")}</span>
           </button>
           <button
-            aria-label="Aparência"
-            title="Aparência"
+            aria-label={t("Appearance")}
+            title={t("Appearance")}
             onClick={() => setAppearance(true)}
           >
             <Palette size={18} />
-            <span>Aparência</span>
+            <span>{t("Appearance")}</span>
           </button>
           <button
-            aria-label="Ajuda e tour"
-            title="Ajuda e tour (F1)"
+            data-tour="help"
+            aria-label={t("Help and tour")}
+            title={t("Help and tour (F1)")}
             onClick={() => setHelp(true)}
           >
             <CircleHelp size={18} />
-            <span>Ajuda e tour</span>
+            <span>{t("Help and tour")}</span>
           </button>
           {localRequest && (
             <button
-              aria-label="Sair da sessão local"
+              aria-label={t("End local session")}
               onClick={() => setPanel({ type: "exit" })}
             >
               <DoorOpen size={18} />
-              <span>Sair da sessão</span>
+              <span>{t("End session")}</span>
             </button>
           )}
         </nav>
         <div className="fill" />
         <button
           className="file"
-          aria-label="Escolher origem"
-          title="Escolher origem"
+          aria-label={t("Choose source")}
+          title={t("Choose source")}
           onClick={() => setPanel({ type: "source" })}
         >
           <FileText size={18} />
           <div>
-            {catalog?.source ?? "Escolher origem"}
+            {catalog?.source ?? t("Choose source")}
             <small>
-              {catalog?.overlay ? "Sobreposição local" : catalog?.profile}
+              {catalog?.overlay ? t("Local overlay") : catalog?.profile}
             </small>
           </div>
         </button>
       </aside>
       <main>
         <header>
-          <h1>Túneis {group && <span>{group}</span>}</h1>
+          <h1>{t("Tunnels")} {group && <span>{group}</span>}</h1>
           <div className="appearance">
             <button
               className="refresh"
-              title="Recarregar CSV e estado (F5)"
-              aria-label="Recarregar"
+              title={t("Reload CSV and status (F5)")}
+              aria-label={t("Reload")}
               disabled={busy}
               onClick={reload}
             >
               <FileClock size={16} />
-              <span>Recarregar</span>
+              <span>{t("Reload")}</span>
             </button>
             {!!rows.length && (
               <button
@@ -418,7 +422,7 @@ function Workspace({ onExit }: { onExit: () => void }) {
                 onClick={() => setTask({ mode: "add", group })}
               >
                 <Plus size={16} />
-                Novo túnel
+                {t("New tunnel")}
               </button>
             )}
           </div>
@@ -430,32 +434,32 @@ function Workspace({ onExit }: { onExit: () => void }) {
         )}
         {localRequest && (revision || (!catalog && error === messages.missing)) && !task && (
           <PrivateCatalog revision={revision} busy={busy || !!panel} request={localRequest}
-            apply={next => { apply(next); setNotice("Catálogo atualizado. Configurações preservadas."); }}
+            apply={next => { apply(next); setNotice(t("Catalog updated. Your settings were preserved.")); }}
             exclusive={exclusive} />
         )}
         {error && (
           <div className="message" role="alert">
-            <p>{error}</p>
+            <p>{t(error)}</p>
             {error === messages.missing && (
               <button
                 disabled={busy}
                 onClick={() => setTask({ mode: "initialize" })}
               >
-                Criar configuração
+                {t("Create configuration")}
               </button>
             )}
             <button disabled={busy} onClick={() => void refresh(true)}>
-              Tentar novamente
+              {t("Retry")}
             </button>
             <button disabled={busy} onClick={() => choose("csv")}>
-              Escolher CSV
+              {t("Choose CSV")}
             </button>
             <button disabled={busy} onClick={() => choose("profile")}>
-              Escolher perfil
+              {t("Choose profile")}
             </button>
           </div>
         )}
-        {!catalog && !error && <p role="status">A carregar a configuração</p>}
+        {!catalog && !error && <p role="status">{t("Loading configuration")}</p>}
         {catalog && !error && (
           <>
             {!!rows.length && (
@@ -463,9 +467,9 @@ function Workspace({ onExit }: { onExit: () => void }) {
                 <div
                   className="status-cards"
                   role="group"
-                  aria-label="Resumo dos túneis"
+                  aria-label={t("Tunnel overview")}
                 >
-                  {cards.map(([id, label, Icon]) => (
+                  {cards().map(([id, label, Icon]) => (
                     <button
                       key={id}
                       className={"status-card card-" + id}
@@ -501,10 +505,10 @@ function Workspace({ onExit }: { onExit: () => void }) {
                   <label className="search">
                     <Search size={16} />
                     <input
-                      aria-label="Pesquisar por serviço, grupo ou porta"
+                      aria-label={t("Search by service, group or port")}
                       type="search"
                       maxLength={256}
-                      placeholder="Pesquisar serviço ou porta"
+                      placeholder={t("Search service or port")}
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                     />
@@ -517,16 +521,16 @@ function Workspace({ onExit }: { onExit: () => void }) {
                   <div
                     className="summary"
                     role="group"
-                    aria-label="Filtrar por estado"
+                    aria-label={t("Filter by status")}
                   >
-                    {filters.map(([s, name]) => {
+                    {filters().map(([s, name]) => {
                       const count = s ? (counts.get(s) ?? 0) : visible.length;
                       if (s && !count && status !== s) return null;
                       return (
                         <button
                           key={s}
                           aria-label={
-                            s ? undefined : "Mostrar todos os estados"
+                            s ? undefined : t("Show all statuses")
                           }
                           aria-pressed={status === s}
                           onClick={() => resetFilter(s)}
@@ -545,62 +549,62 @@ function Workspace({ onExit }: { onExit: () => void }) {
                 className="hint"
                 onClick={() => setTask({ mode: "settings" })}
               >
-                Configurar servidor SSH
+                {t("Configure SSH server")}
               </button>
             )}
 
             {!rows.length ? (
               <div className="message">
-                Sem configuração neste ficheiro.{" "}
+                {t("No configuration in this file.")}{" "}
                 <button onClick={() => setTask({ mode: "add" })}>
-                  Novo túnel
+                  {t("New tunnel")}
                 </button>
                 <button onClick={() => setTask({ mode: "import" })}>
-                  Importar JSON
+                  {t("Import JSON")}
                 </button>
-                <button onClick={() => choose("csv")}>Escolher CSV</button>
+                <button onClick={() => choose("csv")}>{t("Choose CSV")}</button>
               </div>
             ) : (
               <div className="table">
                 {progress && (
                   <div className="bulk-select">
                     <span role="status">
-                      {progress.done} de {progress.total} concluídos
+                      {progress.done} {t("of")} {progress.total} {t("completed")}
                     </span>
                     <progress max={progress.total} value={progress.done} />
                     <button disabled={progress.cancelled} onClick={cancelBatch}>
-                      {progress.cancelled ? "A cancelar" : "Cancelar restantes"}
+                      {progress.cancelled ? t("Canceling") : t("Cancel remaining")}
                     </button>
                   </div>
                 )}
                 {!progress && !!picked.length && (
                   <div className="bulk-select">
                     <button
-                      aria-label="Limpar seleção"
-                      title="Limpar seleção"
+                      aria-label={t("Clear selection")}
+                      title={t("Clear selection")}
                       onClick={() => setSelected(new Set())}
                     >
                       {picked.length}{" "}
-                      {picked.length === 1 ? "selecionado" : "selecionados"}{" "}
+                      {t("selected")}{" "}
                       <X size={14} />
                     </button>
                     <button
                       disabled={locked || !pickedDown.length}
                       onClick={() => confirm("up", pickedDown)}
                     >
-                      Ligar selecionados
+                      {t("Connect selected")}
                     </button>
                     <button
                       disabled={locked || !pickedUp.length}
                       onClick={() => confirm("down", pickedUp)}
                     >
-                      Desligar selecionados
+                      {t("Disconnect selected")}
                     </button>
                     <button
                       disabled={locked || !testable.length}
                       onClick={() => confirm("check", testable)}
                     >
-                      Testar TCP
+                      {t("Test TCP")}
                     </button>
                   </div>
                 )}
@@ -638,12 +642,12 @@ function Workspace({ onExit }: { onExit: () => void }) {
                 {catalog.assisted && (
                   <b
                     className="assisted"
-                    title="Estado atualizado a cada dois segundos com a lista visível"
+                    title={t("Status refreshes every two seconds while the list is visible")}
                   >
-                    Modo assistido
+                    {t("Assisted mode")}
                   </b>
                 )}
-                {busy ? "A processar" : "Atualizado às " + updated}
+                {busy ? t("Processing") : t("Updated at ") + updated}
               </span>
               {!group &&
                 !query &&
@@ -655,7 +659,7 @@ function Workspace({ onExit }: { onExit: () => void }) {
                     onClick={() => confirm("down", stoppable)}
                   >
                     <Square size={13} />
-                    Parar todos
+                    {t("Stop all")}
                   </button>
                 )}
               {group &&
@@ -668,7 +672,7 @@ function Workspace({ onExit }: { onExit: () => void }) {
                     onClick={() => confirm("down", disconnect)}
                   >
                     <Unplug size={15} />
-                    Desligar grupo
+                    {t("Disconnect group")}
                   </button>
                 )}
             </footer>
@@ -676,14 +680,22 @@ function Workspace({ onExit }: { onExit: () => void }) {
         )}
       </main>
       {appearance && (
-        <Dialog title="Aparência" close={() => setAppearance(false)}>
+        <Dialog title={t("Appearance")} close={() => setAppearance(false)}>
           <section className="look">
-            <div className="palettes" role="group" aria-label="Tema da sessão">
+            <label className="language-choice">
+              {t("Language")}
+              <select value={language.choice} disabled={language.pending} onChange={(e) => void language.select(e.target.value)}>
+                <option value="auto">{t("Automatic")} ({languages[detect(navigator.language)]})</option>
+                {Object.entries(languages).map(([id, name]) => <option key={id} lang={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            {language.failed && <p role="alert">{t("Language changed for this session only.")}</p>}
+            <div className="palettes" role="group" aria-label={t("Session theme")}>
               {(
                 [
-                  ["midnight", "Meia-noite", Moon],
-                  ["blue", "Azul", Palette],
-                  ["light", "Claro", Sun],
+                  ["midnight", t("Midnight"), Moon],
+                  ["blue", t("Blue"), Palette],
+                  ["light", t("Light"), Sun],
                 ] as const
               ).map(([id, label, Icon]) => (
                 <button
@@ -707,16 +719,16 @@ function Workspace({ onExit }: { onExit: () => void }) {
               <i aria-hidden="true" />
             </button>
             <button
-              aria-label={still ? "Retomar animações" : "Pausar animações"}
+              aria-label={still ? t("Resume animations") : t("Pause animations")}
               disabled={reduced}
               onClick={() => setPaused(!paused)}
             >
               {still ? <Waves size={18} /> : <CirclePause size={18} />}
               {reduced
-                ? "Movimento reduzido pelo sistema"
+                ? t("Reduced motion enabled by system")
                 : still
-                  ? "Retomar animações"
-                  : "Pausar animações"}
+                  ? t("Resume animations")
+                  : t("Pause animations")}
             </button>
           </section>
         </Dialog>
@@ -766,7 +778,7 @@ function Workspace({ onExit }: { onExit: () => void }) {
             apply(next);
             setTask(undefined);
             setTheme(undefined);
-            setNotice("Alterações guardadas");
+            setNotice(t("Changes saved"));
           }}
           select={() => {
             setTask(undefined);
@@ -812,7 +824,7 @@ function Workspace({ onExit }: { onExit: () => void }) {
             } catch {
               close();
               setNotice(
-                "Sem resposta do processo local. Confirme se a sessão terminou.",
+                t("The local process is not responding. Check whether the session has ended."),
               );
             }
           }}

@@ -1,4 +1,4 @@
-"""TN-LX — gerenciador de túneis SSH (port-forward)."""
+"""TN-LX SSH tunnel manager."""
 
 __all__ = ["main"]
 

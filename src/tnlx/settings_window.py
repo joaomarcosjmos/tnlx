@@ -1,4 +1,4 @@
-"""Janela de configuração SSH (host e chave privada)."""
+"""Configure the SSH host and private key path."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ class SettingsWindow(ctk.CTkToplevel):
         super().__init__(parent)
         self.on_saved = on_saved
 
-        self.title("TN-LX · configuração")
+        self.title("TN-LX · Settings")
         self.geometry("640x480")
         self.minsize(520, 400)
         self._theme_dark = bool(load_app_config().get("dark_mode", False))
@@ -45,7 +45,7 @@ class SettingsWindow(ctk.CTkToplevel):
         self._host_var = tk.StringVar(value=cfg.get("ssh_host") or SSH_HOST_DEFAULT)
         self._key_var = tk.StringVar(value=cfg.get("ssh_identity_file") or "")
         self._subtitle = tk.StringVar(
-            value="SSH (host, chave) e altura da lista de túneis ativos na janela principal"
+            value="SSH host, key and active tunnel list height"
         )
 
         self._build_ui()
@@ -60,7 +60,7 @@ class SettingsWindow(ctk.CTkToplevel):
         build_header_row(
             main,
             self._subtitle,
-            title="configuração",
+            title="Settings",
             dark=d,
         )
 
@@ -72,7 +72,7 @@ class SettingsWindow(ctk.CTkToplevel):
 
         ctk.CTkLabel(
             inner,
-            text="Host SSH (alias ou user@servidor):",
+            text="SSH host (alias or user@server):",
             text_color=tok.fg,
             anchor="w",
         ).grid(row=0, column=0, sticky="w", pady=(0, 4))
@@ -84,7 +84,7 @@ class SettingsWindow(ctk.CTkToplevel):
 
         ctk.CTkLabel(
             inner,
-            text="Chave privada (opcional):",
+            text="Private key (optional):",
             text_color=tok.fg,
             anchor="w",
         ).grid(row=2, column=0, sticky="w", pady=(0, 4))
@@ -97,7 +97,7 @@ class SettingsWindow(ctk.CTkToplevel):
         ).pack(side=tk.LEFT, fill=tk.X, expand=True)
         ctk.CTkButton(
             key_row,
-            text="procurar…",
+            text="Browse…",
             command=self._browse_key,
             width=100,
             **secondary_button_kwargs(d),
@@ -108,7 +108,7 @@ class SettingsWindow(ctk.CTkToplevel):
         )
         ctk.CTkLabel(
             inner,
-            text="Altura da área «Túneis ativos» (pixels):",
+            text="Active tunnel list height (pixels):",
             text_color=tok.fg,
             anchor="w",
         ).grid(row=4, column=0, sticky="w", pady=(16, 4))
@@ -136,7 +136,7 @@ class SettingsWindow(ctk.CTkToplevel):
         ).pack(side=tk.LEFT)
         ctk.CTkLabel(
             inner,
-            text=f"({GUI_ACTIVE_TUNNELS_AREA_HEIGHT_MIN}–{GUI_ACTIVE_TUNNELS_AREA_HEIGHT_MAX} px; guardado em app_config.json)",
+            text=f"({GUI_ACTIVE_TUNNELS_AREA_HEIGHT_MIN}–{GUI_ACTIVE_TUNNELS_AREA_HEIGHT_MAX} px; saved in app_config.json)",
             text_color=tok.fg_muted,
             anchor="w",
             font=("Segoe UI", 8),
@@ -156,11 +156,11 @@ class SettingsWindow(ctk.CTkToplevel):
         hint.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         hint.insert(
             "1.0",
-            "Os túneis invocam o ssh em modo não interactivo (BatchMode, stdin fechado, "
-            "IdentityAgent=none): não há pedido de palavra-passe no terminal — use "
-            "chave em ficheiro e IdentityFile no ~/.ssh/config (e/ou -i aqui).\n\n"
-            "Autenticação só por palavra-passe interactiva ou PKCS11 sem chave em "
-            "ficheiro não é suportada neste modo.",
+            "Tunnels run SSH in non-interactive mode (BatchMode, standard input closed, "
+            "IdentityAgent=none). SSH will not ask for a password. Use a "
+            "key file with IdentityFile in ~/.ssh/config or select a key here.\n\n"
+            "Interactive password-only authentication and PKCS11 without a "
+            "key file are unsupported in this mode.",
         )
         hint.configure(state="disabled")
 
@@ -171,13 +171,13 @@ class SettingsWindow(ctk.CTkToplevel):
 
         ctk.CTkButton(
             btn_row,
-            text="guardar",
+            text="Save",
             command=self._save,
             **primary_button_kwargs(),
         ).pack(side=tk.LEFT, padx=(0, 8))
         ctk.CTkButton(
             btn_row,
-            text="cancelar",
+            text="Cancel",
             command=self._on_cancel,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT)
@@ -185,10 +185,10 @@ class SettingsWindow(ctk.CTkToplevel):
     def _browse_key(self):
         path = filedialog.askopenfilename(
             parent=self,
-            title="Chave privada SSH",
+            title="SSH private key",
             filetypes=[
-                ("Chave SSH", "*.pem *.key id_* *_rsa *_ed25519 *"),
-                ("Todos os ficheiros", "*.*"),
+                ("SSH key", "*.pem *.key id_* *_rsa *_ed25519 *"),
+                ("All files", "*.*"),
             ],
         )
         if path:
@@ -200,8 +200,8 @@ class SettingsWindow(ctk.CTkToplevel):
 
         if not host:
             messagebox.showerror(
-                "Validação",
-                "Indique o host SSH (nome no ~/.ssh/config ou user@servidor).",
+                "Validation",
+                "Enter an SSH host (alias in ~/.ssh/config or user@server).",
                 parent=self,
             )
             return
@@ -210,8 +210,8 @@ class SettingsWindow(ctk.CTkToplevel):
             p = Path(key).expanduser()
             if not p.is_file():
                 messagebox.showerror(
-                    "Validação",
-                    f"O ficheiro da chave não existe:\n{p}",
+                    "Validation",
+                    f"Key file does not exist:\n{p}",
                     parent=self,
                 )
                 return
@@ -226,7 +226,7 @@ class SettingsWindow(ctk.CTkToplevel):
             gui_active_tunnels_height_px=h_px,
         )
         if err:
-            messagebox.showerror("Erro ao guardar", err, parent=self)
+            messagebox.showerror("Save failed", err, parent=self)
             return
 
         identity_opt: Optional[str] = key if key else None
@@ -234,8 +234,8 @@ class SettingsWindow(ctk.CTkToplevel):
             self.on_saved(host, identity_opt, h_px)
 
         messagebox.showinfo(
-            "Guardado",
-            "Configuração guardada em data/app_config.json",
+            "Saved",
+            "Settings saved to data/app_config.json",
             parent=self,
         )
         self.grab_release()

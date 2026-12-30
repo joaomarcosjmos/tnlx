@@ -1,3 +1,4 @@
+import { t, locale } from "./i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { labels } from "./TunnelList";
 import {
@@ -43,22 +44,22 @@ export function useTunnels() {
         );
         if (old && old.state !== row.state)
           lines.push(
-            row.group + " / " + row.service + ". " + labels[row.state],
+            row.group + " / " + row.service + ". " + labels()[row.state],
           );
       }
-    } else if (prev) lines.push("Configuração atualizada para " + value.source);
+    } else if (prev) lines.push(t("Configuration updated to ") + value.source);
     if (lines.length)
       setEvents((previous) =>
         [
           ...lines.map(
-            (line) => new Date().toLocaleTimeString("pt-PT") + "  " + line,
+            (line) => new Date().toLocaleTimeString(locale) + "  " + line,
           ),
           ...previous,
         ].slice(0, 100),
       );
     current.current = value;
     setCatalog(value);
-    setUpdated(new Date().toLocaleTimeString("pt-PT"));
+    setUpdated(new Date().toLocaleTimeString(locale));
     failed.current = false;
     setError("");
   }, []);
@@ -205,7 +206,7 @@ export function useTunnels() {
       } finally {
         setProgress(undefined);
       }
-      const now = new Date().toLocaleTimeString("pt-PT");
+      const now = new Date().toLocaleTimeString(locale);
       const lines = results.map(
         (r) => now + "  " + r.group + " / " + r.service + ". " + outcome(r),
       );
@@ -233,16 +234,16 @@ export function useTunnels() {
 }
 export const outcome = (r: Result) =>
   r.reason
-    ? describe(r.reason)
+    ? t(describe(r.reason))
     : ((
         {
-          started: "Arranque solicitado",
-          stopped: "Desligado",
+          started: t("Start requested"),
+          stopped: t("Disconnected"),
           reachable:
-            "Porta TCP acessível" +
+            t("TCP port reachable") +
             (r.latency_ms !== undefined ? " (" + r.latency_ms + " ms)" : ""),
-          noop: "Sem alteração",
-          failed: "Falhou",
-          skipped: "Ignorado",
+          noop: t("No change"),
+          failed: t("Failed"),
+          skipped: t("Skipped"),
         } as Record<string, string>
-      )[r.action] ?? "Resultado desconhecido");
+      )[r.action] ?? t("Unknown result"));

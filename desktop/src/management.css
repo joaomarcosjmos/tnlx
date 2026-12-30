@@ -751,3 +751,23 @@ td:has(.tunnel-address) .detail-link {
   font-size: 12px;
   color: var(--sky);
 }
+
+.language-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-weight: 600;
+}
+.language-choice select {
+  max-width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  padding: 8px;
+  background: transparent;
+  border: 1px solid var(--border, #8193aa80);
+  border-radius: 9px;
+}
+.language-choice option { color: CanvasText; background: Canvas; }

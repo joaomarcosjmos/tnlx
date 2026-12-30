@@ -20,7 +20,7 @@ from ..infrastructure.update_cache import LIMIT, cache_dir, cached_archive, mark
 from ..infrastructure.update_verification import PUBLIC, require_archive, verify_manifest
 
 ERRORS = (OSError, ValueError, HTTPException, InvalidSignature, zipfile.BadZipFile)
-VERSION = "1.4.5-rc.2"
+VERSION = "1.6.0"
 
 
 def latest_version():
@@ -72,7 +72,7 @@ def select(cache, fetch, current=VERSION, *, strict=False):
         if strict:
             raise
         if fetch:
-            print("Atualização indisponível. A usar a versão local.", file=sys.stderr)
+            print("Update unavailable. Using local version.", file=sys.stderr)
     return chosen
 
 
@@ -92,7 +92,7 @@ def launch(current):
         if fetch:
             last_verified = int(time.time())
     except ERRORS:
-        print("Atualização indisponível. A usar a versão local.", file=sys.stderr)
+        print("Update unavailable. Using local version.", file=sys.stderr)
         target = select(cache_dir(), None, current)
     if target:
         sys.argv.insert(1, "--verified-release")

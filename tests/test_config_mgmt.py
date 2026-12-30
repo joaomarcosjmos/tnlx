@@ -70,7 +70,7 @@ class TestCmdPull:
 
         assert payload["action"] == "pulled"
         assert payload["rows"] == 2
-        assert payload["from"] == "https://example.com/tunnels.csv"
+        assert payload["from"] == "https"
         assert shared.read_bytes() == new_body
         # Backup exists with the previous contents.
         backup = Path(payload["backup"])

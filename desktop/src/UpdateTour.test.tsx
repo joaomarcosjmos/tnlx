@@ -13,39 +13,39 @@ function begin(ready: boolean) {
   const start = vi.fn();
   render(<Help ready={ready} missing={!ready} busy={false}
     close={vi.fn()} replay={vi.fn()} start={start} />);
-  fireEvent.click(screen.getByText("Atualizações e catálogo"));
+  fireEvent.click(screen.getByText("Updates and catalog"));
   return start;
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 it("guides portable users through both updates without changing the catalog", () => {
   const start = begin(true);
-  screen.getByText(/Verificar versão/);
-  click("Seguinte");
-  screen.getByText(/Atualizar agora/);
-  click("Anterior");
-  screen.getByText(/15 minutos/);
-  click("Seguinte");
-  click("Seguinte");
+  screen.getByText(/Check version/);
+  click("Next");
+  screen.getByText(/Update now/);
+  click("Previous");
+  screen.getByText(/15 minutes/);
+  click("Next");
+  click("Next");
   screen.getByText(/catalogo.tnlx/);
-  click("Seguinte");
-  screen.getByText(/Procurar no OneDrive/);
-  click("Seguinte");
-  screen.getByText(/impressão digital/);
-  screen.getByText(/Confirmar chave/);
-  click("Seguinte");
-  screen.getByText(/Verificar agora/);
+  click("Next");
+  screen.getByText(/Search OneDrive/);
+  click("Next");
+  screen.getByText(/fingerprint/);
+  screen.getByText(/Confirm key/);
+  click("Next");
+  screen.getByText(/Check now/);
   expect(start).not.toHaveBeenCalled();
   expect(localRequest).not.toHaveBeenCalled();
-  click("Abrir Gestão");
+  click("Open Management");
   expect(start).toHaveBeenCalledWith("menu");
 });
 
 it("offers profile guidance instead of opening disabled settings", () => {
   const start = begin(false);
-  screen.getByText(/perfil/);
-  for (let i = 0; i < 5; i++) click("Seguinte");
-  click("Concluir");
-  screen.getByText("Guia rápido");
+  screen.getByText(/profile/);
+  for (let i = 0; i < 5; i++) click("Next");
+  click("Finish");
+  screen.getByText("Quick guide");
   expect(start).not.toHaveBeenCalled();
 });

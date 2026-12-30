@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import React from "react";
 import {
   Copy,
@@ -13,20 +14,20 @@ import {
 } from "lucide-react";
 import { type Status, type Tunnel, key, canCopyAddress } from "./engine";
 
-export const labels: Record<Status, string> = {
-  up: "Ativo",
-  down: "Inativo",
-  conflict: "Conflito",
-  invalid: "Inválido",
-  unknown: "Indisponível",
-};
-const actions: Record<Status, string> = {
-  up: "Desligar",
-  down: "Ligar",
-  conflict: "Ver detalhe",
-  invalid: "Ver detalhe",
-  unknown: "Ver detalhe",
-};
+export const labels = (): Record<Status, string> => ({
+  up: t("Active"),
+  down: t("Inactive"),
+  conflict: t("Conflict"),
+  invalid: t("Invalid"),
+  unknown: t("Unavailable"),
+});
+const actions = (): Record<Status, string> => ({
+  up: t("Disconnect"),
+  down: t("Connect"),
+  conflict: t("View details"),
+  invalid: t("View details"),
+  unknown: t("View details"),
+});
 function serviceIcon(name: string) {
   if (/postgres|mysql|mongo|sql|db/i.test(name)) return Database;
   if (/grafana|metrics|kibana/i.test(name)) return ChartColumn;
@@ -59,27 +60,27 @@ export function TunnelList({
 }) {
   return (
     <div className="scroller">
-      <table aria-label="Serviços SSH">
+      <table aria-label={t("SSH services")}>
         <thead>
           <tr>
             {[
-              "Serviço",
-              ...(grouped ? [] : ["Ambiente"]),
-              "Porta local",
+              t("Service"),
+              ...(grouped ? [] : [t("Environment")]),
+              t("Local port"),
 
-              "Estado",
-              "Ação",
+              t("Status"),
+              t("Action"),
             ].map((s) => (
               <th
                 className={
-                  s === "Ambiente" ? "group" : s === "Porta local" ? "port" : ""
+                  s === t("Environment") ? "group" : s === t("Local port") ? "port" : ""
                 }
                 key={s}
               >
-                {s === "Serviço" && (
+                {s === t("Service") && (
                   <input
                     type="checkbox"
-                    aria-label="Selecionar visíveis"
+                    aria-label={t("Select visible rows")}
                     ref={(el) => {
                       if (el)
                         el.indeterminate =
@@ -102,20 +103,20 @@ export function TunnelList({
           {!rows.length && (
             <tr>
               <td className="empty" colSpan={grouped ? 4 : 5}>
-                <span>Sem resultados</span>{" "}
-                <button onClick={clear}>Limpar filtros</button>
+                <span>{t("No results")}</span>{" "}
+                <button onClick={clear}>{t("Clear filters")}</button>
               </td>
             </tr>
           )}
           {rows.map((r, i) => {
             const Icon = serviceIcon(r.service),
               action = r.external
-                ? "Detalhes"
+                ? t("Details")
                 : r.state === "conflict"
-                  ? "Resolver"
+                  ? t("Resolve")
                   : r.reconnecting
-                    ? "Cancelar"
-                    : actions[r.state],
+                    ? t("Cancel")
+                    : actions()[r.state],
               canAct = !r.external && ["up", "down"].includes(r.state);
             const httpUrl = canCopyAddress(r)
               ? "http://localhost:" + r.local_port
@@ -125,14 +126,14 @@ export function TunnelList({
                 <td>
                   <input
                     type="checkbox"
-                    aria-label={"Selecionar " + r.service + " " + r.group}
+                    aria-label={t("Select ") + r.service + " " + r.group}
                     checked={selected.has(key(r))}
                     disabled={locked}
                     onChange={(e) => toggle([r], e.target.checked)}
                   />
                   <button
                     className="detail-link"
-                    title="Detalhes e edição"
+                    title={t("Details and editing")}
                     onClick={(e) =>
                       e.ctrlKey || e.metaKey
                         ? toggle([r], !selected.has(key(r)))
@@ -144,7 +145,7 @@ export function TunnelList({
                         <Icon size={17} />
                       </i>
                       <span>
-                        {r.service || "Sem serviço"}
+                        {r.service || t("Unnamed service")}
                         {!grouped && <small>{r.group}</small>}
                       </span>
                     </span>
@@ -153,8 +154,8 @@ export function TunnelList({
                     <button
                       className="tunnel-address"
                       disabled={locked}
-                      aria-label={"Endereço de " + r.service + " " + r.group}
-                      title="Escolher host e porta, HTTP ou HTTPS"
+                      aria-label={t("Address for ") + r.service + " " + r.group}
+                      title={t("Choose host and port, HTTP or HTTPS")}
                       onClick={() => address(r)}
                     >
                       <Link2 size={16} />
@@ -162,13 +163,13 @@ export function TunnelList({
                   )}
                 </td>
                 {!grouped && (
-                  <td className="group">{r.group || "Sem grupo"}</td>
+                  <td className="group">{r.group || t("No group")}</td>
                 )}
                 <td className="port">
                   <button
                     className="copy"
-                    aria-label={"Copiar porta " + r.local_port}
-                    title="Copiar apenas a porta"
+                    aria-label={t("Copy port ") + r.local_port}
+                    title={t("Copy port only")}
                     onClick={() => copy(r.local_port, "port")}
                   >
                     {r.local_port || "?"}
@@ -177,8 +178,8 @@ export function TunnelList({
                   {httpUrl && (
                     <button
                       className="copy-url"
-                      title={"Copiar " + httpUrl}
-                      aria-label={"Copiar URL " + httpUrl}
+                      title={t("Copy ") + httpUrl}
+                      aria-label={t("Copy URL ") + httpUrl}
                       onClick={() => copy(httpUrl, "url")}
                     >
                       <Globe size={15} />
@@ -198,14 +199,14 @@ export function TunnelList({
                     }
                   >
                     {r.external
-                      ? "Externo"
+                      ? t("External")
                       : r.starting
-                        ? "A ligar"
+                        ? t("Connecting")
                         : r.unverified
-                          ? "Por confirmar"
+                          ? t("Unconfirmed")
                           : r.reconnecting
-                            ? "A reconectar"
-                            : labels[r.state]}
+                            ? t("Reconnecting")
+                            : labels()[r.state]}
                   </span>
                 </td>
                 <td>

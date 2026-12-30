@@ -1,6 +1,4 @@
-"""
-Identidade visual TN-LX + modo escuro.
-"""
+"""Light and dark themes for TN-LX."""
 
 from __future__ import annotations
 
@@ -9,7 +7,7 @@ from dataclasses import dataclass
 import tkinter as tk
 from tkinter import ttk
 
-# Paleta clara (logótipo TN-LX)
+# Light palette based on the TN-LX logo
 TNLX_BLACK = "#000000"
 TNLX_YELLOW = "#FFDD00"
 TNLX_YELLOW_ACTIVE = "#E6C700"
@@ -56,7 +54,7 @@ def get_theme_tokens(dark: bool) -> ThemeTokens:
             log_fg=TNLX_BLACK,
             log_select_bg="#FFF8B8",
             tree_group="#E8E8E8",
-            # Ativo = verde suave; seleção = azul (antes ambos amarelos, indistinguíveis).
+            # Use distinct colors for active and selected rows.
             tree_ativo="#c8e6c9",
             tree_inativo=TNLX_WHITE,
             tree_erro="#FFE0E0",
@@ -93,7 +91,7 @@ def get_theme_tokens(dark: bool) -> ThemeTokens:
 
 
 def apply_tnlx_theme(root: tk.Misc, dark: bool = False) -> ttk.Style:
-    """Aplica tema claro ou escuro (ttk + fundo da janela). Suporta CTk."""
+    """Apply the current theme to Tk, ttk and CTk widgets."""
     tok = get_theme_tokens(dark)
     try:
         import customtkinter as ctk
@@ -225,7 +223,7 @@ def apply_tnlx_theme(root: tk.Misc, dark: bool = False) -> ttk.Style:
 
 
 def apply_tree_row_tags(tree: ttk.Treeview, dark: bool) -> None:
-    """Cores das linhas da Treeview (grupo, estados)."""
+    """Set row colors for groups and tunnel states."""
     tok = get_theme_tokens(dark)
     tree.tag_configure(
         "group_header",
@@ -234,12 +232,12 @@ def apply_tree_row_tags(tree: ttk.Treeview, dark: bool) -> None:
     )
     fg_ativo = "#14532d" if not dark else "#b8f0c8"
     tree.tag_configure(
-        "ativo",
+        "active",
         background=tok.tree_ativo,
         foreground=fg_ativo,
     )
     tree.tag_configure(
-        "inativo",
+        "inactive",
         background=tok.tree_inativo,
         foreground=tok.fg,
     )

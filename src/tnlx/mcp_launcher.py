@@ -35,19 +35,9 @@ async def check(profile):
     async with stdio_client(params) as streams, ClientSession(*streams) as client:
         await client.initialize()
         names = {tool.name for tool in (await client.list_tools()).tools}
-        required = {
-            "setup_status",
-            "config_get",
-            "config_prepare",
-            "config_apply",
-            "config_cancel",
-            "tunnels_prepare",
-            "tunnels_status",
-            "tunnels_list",
-            "tunnel_up",
-            "tunnel_down",
-            "tunnel_check",
-        }
+        required = {"setup_status", "config_get", "ssh_diagnose_local", "tunnels_status"}
+        if not names:
+            return {"tools": 0, "mode": "off", "tunnel_count": 0, "ssh_required": False}
         if not required <= names:
             raise RuntimeError("missing tools")
         reply = await client.call_tool("setup_status", {})
@@ -63,19 +53,19 @@ def main():
     parser = argparse.ArgumentParser(description="TN-LX MCP local")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
-        "--mcp-check", action="store_true", help="Validar MCP e consultar o estado inicial"
+        "--mcp-check", action="store_true", help="Validate MCP and check initial status"
     )
-    mode.add_argument("--mcp", action="store_true", help="Executar o servidor MCP por stdio")
+    mode.add_argument("--mcp", action="store_true", help="Run the MCP server over stdio")
     mode.add_argument(
-        "--mcp-config", choices=("json", "toml", "vscode"), help="Mostrar um exemplo para o cliente"
+        "--mcp-config", choices=("json", "toml", "vscode"), help="Show sample client configuration"
     )
-    parser.add_argument("--profile", type=Path, help="Pasta do perfil pessoal")
+    parser.add_argument("--profile", type=Path, help="Personal profile folder")
     args = parser.parse_args()
     if args.mcp_check:
         try:
             print(json.dumps(asyncio.run(asyncio.wait_for(check(args.profile), timeout=30))))
         except Exception as exc:
-            raise SystemExit("Não foi possível validar o MCP e o perfil local.") from exc
+            raise SystemExit("Could not verify MCP and the local profile.") from exc
         return
     if args.mcp_config:
         text = client_config(args.mcp_config, args.profile)
@@ -87,6 +77,6 @@ def main():
         from tnlx.mcp_server import main as serve
     except ImportError as exc:
         raise SystemExit(
-            "Faltam dependências do servidor MCP. Usa Preparar MCP ou instala o extra tnlx-local[mcp]."
+            "Missing MCP dependencies. Run MCP setup or install tnlx-local[mcp]."
         ) from exc
     serve()

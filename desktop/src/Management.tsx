@@ -1,3 +1,4 @@
+import { t, previewText } from "./i18n";
 import React, { useState, useEffect, useRef } from "react";
 import { version as appVersion } from "../package.json";
 import { PrivateCatalog } from "./PrivateCatalog";
@@ -13,6 +14,7 @@ import {
   FileJson,
   Cloud,
   KeyRound,
+  ShieldCheck,
   Archive,
   FileCheck2,
   MapPinned,
@@ -22,18 +24,28 @@ import {
   FilePlus2,
 } from "lucide-react";
 
-const menu = [
-  ["add", "Novo túnel", Plus],
-  ["document", "Editar CSV", FilePenLine],
-  ["import", "Importar JSON", FileJson],
-  ["pull", "Sincronizar CSV", Cloud],
-  ["restore", "Restaurar cópia", Archive],
-  ["settings", "Configuração SSH", KeyRound],
-  ["export", "Exportar mapa de portas", MapPinned],
-  ["apex", "Validar JSON APEX", FileCheck2],
-  ["report", "Gerar relatório HTML", FileText],
-] as const;
-type Mode = (typeof menu)[number][0] | "menu" | "edit" | "initialize";
+const levels = () => ({
+  off: [t("Disabled"), t("Exclude this environment from MCP tools and totals.")],
+  diagnostic: [t("Diagnostics"), t("Include anonymous totals and run local SSH checks.")],
+  read: [t("Read only"), t("Also show service names and connection status.")],
+  operate: [t("Operate"), t("Also connect and disconnect with local approval.")],
+  manage: [t("Manage"), t("Also edit the local catalog and SSH settings with approval.")],
+} as const);
+type Access = Record<string, keyof ReturnType<typeof levels>>;
+
+const menu = () => ([
+  ["add", t("New tunnel"), Plus],
+  ["document", t("Edit CSV"), FilePenLine],
+  ["import", t("Import JSON"), FileJson],
+  ["pull", t("Sync CSV"), Cloud],
+  ["restore", t("Restore backup"), Archive],
+  ["mcp", t("MCP permissions"), ShieldCheck],
+  ["settings", t("SSH settings"), KeyRound],
+  ["export", t("Export port map"), MapPinned],
+  ["apex", t("Validate APEX JSON"), FileCheck2],
+  ["report", t("Generate HTML report"), FileText],
+] as const);
+type Mode = (ReturnType<typeof menu>)[number][0] | "menu" | "edit" | "initialize";
 export type Task = {
   mode: Mode;
   row?: Tunnel;
@@ -59,30 +71,30 @@ function readUpdate(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
-const agentAdvice = {
+const agentAdvice = () => ({
   ready:
-    "O agente tem chaves carregadas. Ativa esta opção se já o usas no terminal.",
+    t("The agent has keys loaded. Enable this if you use it in the terminal."),
   empty:
-    "O agente está ativo, mas sem chaves. Desbloqueia a chave no teu gestor SSH.",
+    t("The agent is running without keys. Unlock a key in your SSH manager."),
   offline:
-    "O agente predefinido está indisponível. Confirma se está em execução.",
-  missing: "Não encontrei o ssh-add para verificar o agente.",
-  unknown: "Não foi possível verificar o agente predefinido.",
-};
+    t("The default agent is unavailable. Check that it is running."),
+  missing: t("Install ssh-add to check the agent."),
+  unknown: t("Could not check the default agent."),
+});
 type Hosts = {
   ssh_host: string;
   jump_hosts: Record<string, string>;
   aliases?: string[];
-  agent_status?: keyof typeof agentAdvice;
+  agent_status?: keyof ReturnType<typeof agentAdvice>;
   ssh_agent?: boolean;
 };
-const fields = {
-  group: "Grupo",
-  service: "Serviço",
-  local_port: "Porta local",
-  remote_ip: "Destino ou IP",
-  remote_port: "Porta remota",
-};
+const fields = () => ({
+  group: t("Group"),
+  service: t("Service"),
+  local_port: t("Local port"),
+  remote_ip: t("Destination or IP"),
+  remote_port: t("Remote port"),
+});
 type Props = {
   updates: Updates;
   task: Task;
@@ -132,11 +144,11 @@ export function Management({
   );
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      Object.keys(fields).map((k) => [
+      Object.keys(fields()).map((k) => [
         k,
         portFix && k === "local_port"
           ? (task.row?.suggested_port ?? "")
-          : (task.row?.[k as keyof typeof fields] ??
+          : (task.row?.[k as keyof ReturnType<typeof fields>] ??
             (k === "group" ? (task.group ?? "") : "")),
       ]),
     ),
@@ -144,6 +156,17 @@ export function Management({
   const [changes, setChanges] = useState<Record<string, unknown>>({});
   const patch = (key: string, value: unknown) =>
     setChanges((old) => ({ ...old, [key]: value }));
+  const groups = Array.from(new Set([
+    ...(original?.rows.map((row) => row.group).filter(Boolean) ?? []),
+    ...Object.keys(prefs?.mcp_access ?? {}),
+  ]));
+  const access: Access = (changes.mcp_access as Access | undefined) ??
+    Object.fromEntries(groups.map((group) => [
+      group,
+      prefs?.mcp_access && Object.hasOwn(prefs.mcp_access, group)
+        ? prefs.mcp_access[group]
+        : prefs?.mcp_configured ? "off" : "diagnostic",
+    ]));
   const changed = revision !== (catalog?.revision ?? "");
   function perform(fn: () => Promise<void>) {
     setError("");
@@ -156,7 +179,7 @@ export function Management({
           setUpdateName("");
           setError(
             e === "conflict"
-              ? "Uma porta ficou ocupada. Seleciona o ficheiro novamente para rever os conflitos."
+              ? t("A port became busy. Select the file again to review conflicts.")
               : describe(e),
           );
           return;
@@ -164,7 +187,7 @@ export function Management({
         if (portFix && e === "conflict") {
           setPreview(undefined);
           setError(
-            "Essa porta já não está disponível. Escolhe outra porta local.",
+            t("This port is no longer available. Choose another local port."),
           );
           return;
         }
@@ -214,7 +237,7 @@ export function Management({
           kind: next,
           revision,
         });
-        setOutput(saved.text ?? "Ficheiro guardado.");
+        setOutput(saved.text ?? t("File saved."));
       });
     } else {
       setScope(next === "add" ? "local" : "shared");
@@ -242,18 +265,19 @@ export function Management({
   const activeCount =
     catalog?.rows.filter((r) => r.state === "up" && !r.external).length ?? 0;
   const descriptions = {
-    add: "Configura uma ligação",
-    settings: "Servidor, chave e grupos",
-    document: "Altera várias linhas",
-    import: "Substitui o CSV escolhido",
-    pull: "Compara com a versão remota",
-    restore: "Recupera a cópia anterior",
-    export: "Guarda em Markdown",
-    apex: "Verifica ficheiros JSON",
-    report: "Guarda o resultado da análise",
+    add: t("Set up a connection"),
+    mcp: t("Access by environment"),
+    settings: t("Server, key and groups"),
+    document: t("Edit multiple rows"),
+    import: t("Replace the selected CSV"),
+    pull: t("Compare with the remote version"),
+    restore: t("Recover the previous copy"),
+    export: t("Save as Markdown"),
+    apex: t("Check JSON files"),
+    report: t("Save analysis results"),
   };
   function tool(key: keyof typeof descriptions) {
-    const [, name, Icon] = menu.find((item) => item[0] === key)!;
+    const [, name, Icon] = menu().find((item) => item[0] === key)!;
     return (
       <button key={key} disabled={busy || changed} onClick={() => open(key)}>
         <Icon />
@@ -317,7 +341,7 @@ export function Management({
   function submit() {
     if (preview && !preview.token) return;
     if (!preview && mode !== "initialize") {
-      stage(mode);
+      stage(mode === "mcp" ? "settings" : mode);
       return;
     }
     perform(async () => {
@@ -328,16 +352,16 @@ export function Management({
     });
   }
   const title = preview?.conflicts
-    ? "Atualizar catálogo"
+    ? t("Update catalog")
     : preview
-      ? "Rever alterações"
+      ? t("Review changes")
       : mode === "edit"
         ? portFix
-          ? "Alterar porta local"
-          : "Editar túnel"
+          ? t("Change local port")
+          : t("Edit tunnel")
         : mode === "initialize"
-          ? "Criar configuração"
-          : (menu.find((item) => item[0] === mode)?.[1] ?? "Gestão");
+          ? t("Create configuration")
+          : (menu().find((item) => item[0] === mode)?.[1] ?? t("Management"));
   const check = (key: string, label: string, initial = false) => (
     <label className="check">
       <input
@@ -362,17 +386,17 @@ export function Management({
       action={
         preview?.conflicts
           ? preview.token
-            ? "Aplicar atualização"
+            ? t("Apply update")
             : undefined
           : mode === "menu"
             ? undefined
             : preview
-              ? "Confirmar alterações"
+              ? t("Confirm changes")
               : mode === "initialize"
-                ? "Criar CSV"
+                ? t("Create CSV")
                 : mode === "pull"
-                  ? "Obter e rever"
-                  : "Rever alterações"
+                  ? t("Fetch and review")
+                  : t("Review changes")
       }
       onAction={submit}
       disabled={
@@ -385,14 +409,15 @@ export function Management({
             Number(values.local_port) > 65535 ||
             Number(values.local_port) === Number(task.row?.local_port))
         ) ||
+        (mode === "mcp" && !changes.mcp_access) ||
         (mode === "settings" && (!hosts || hostError)) ||
         (mode === "document" && documents[scope] === undefined)
       }
     >
       <section className="management">
-        {changed && <p role="alert">{describe("stale")}</p>}
-        {error && <p role="alert">{error}</p>}
-        {busy && <p role="status">A processar</p>}
+        {changed && <p role="alert">{t(describe("stale"))}</p>}
+        {error && <p role="alert">{t(error)}</p>}
+        {busy && <p role="status">{t("Processing")}</p>}
         {preview ? (
           <>
             {preview.conflicts ? (
@@ -400,44 +425,43 @@ export function Management({
                 <p className="catalog-file">{updateName}</p>
                 <div className="catalog-counts">
                   <span>
-                    <b>{preview.changes.length}</b>Novos
+                    <b>{preview.changes.length}</b>{t("New")}
                   </span>
                   <span>
-                    <b>{preview.existing}</b>Repetidos
+                    <b>{preview.existing}</b>{t("Duplicates")}
                   </span>
                   <span>
-                    <b>{preview.conflicts.length}</b>Conflitos
+                    <b>{preview.conflicts.length}</b>{t("Conflicts")}
                   </span>
                 </div>
                 <p className="advice">
                   {preview.preserved === 1
-                    ? "1 túnel atual preservado."
-                    : preview.preserved + " túneis atuais preservados."}{" "}
+                    ? t("1 existing tunnel preserved.")
+                    : preview.preserved + t(" existing tunnels preserved.")}{" "}
                   {preview.changes.length
-                    ? "Só os novos serão adicionados a " + preview.file + "."
-                    : "Nenhum túnel novo para adicionar."}
+                    ? t("Only new tunnels will be added to ") + preview.file + "."
+                    : t("No new tunnels to add.")}
                 </p>
                 {preview.conflicts.length > 0 && (
                   <details className="advanced" open>
-                    <summary>Conflitos ignorados</summary>
+                    <summary>{t("Skipped conflicts")}</summary>
                     <ul>
                       {preview.conflicts.map((item, i) => (
-                        <li key={i}>{item}</li>
+                        <li key={i}>{previewText(item)}</li>
                       ))}
                     </ul>
                   </details>
                 )}
-                {preview.changes.length > 0 && <h3>Túneis a adicionar</h3>}
+                {preview.changes.length > 0 && <h3>{t("Tunnels to add")}</h3>}
               </>
             ) : (
               <p>
-                <strong>{preview.file}</strong>. A versão anterior do ficheiro
-                fica guardada em .bak, se existir.
+                <strong>{preview.file}</strong>{t(". The previous file is backed up as .bak if it exists.")}
               </p>
             )}
             <ul>
               {preview.changes.map((c, i) => (
-                <li key={i}>{c}</li>
+                <li key={i}>{previewText(c)}</li>
               ))}
             </ul>
             <button
@@ -448,7 +472,7 @@ export function Management({
                 setError("");
               }}
             >
-              Voltar
+              {t("Back")}
             </button>
           </>
         ) : (
@@ -464,8 +488,7 @@ export function Management({
             )}
             {mode === "initialize" && (
               <p>
-                Criar um ficheiro tuneis.csv vazio na pasta de utilizador do
-                TN-LX. Os ficheiros existentes serão preservados.
+                {t("Create an empty tuneis.csv in your TN-LX profile. Existing files are preserved.")}
               </p>
             )}
             {mode === "menu" && (
@@ -474,21 +497,22 @@ export function Management({
                   <span>{original?.source}</span>
                   <small>
                     {original?.overlay
-                      ? "Com sobreposição local"
-                      : "CSV partilhado"}
+                      ? t("With local overlay")
+                      : t("Shared CSV")}
                   </small>
                 </section>
-                <h3>Túneis e acesso</h3>
+                <h3>{t("Tunnels and access")}</h3>
                 <section className="tools">
                   {tool("add")}
                   {tool("settings")}
+                  {tool("mcp")}
                 </section>
-                <h3>Ficheiros</h3>
+                <h3>{t("Files")}</h3>
                 <section className="tools">
                   <button disabled={busy} onClick={select}>
                     <FolderOpen />
                     <span>
-                      Abrir CSV<small>Muda a lista desta sessão</small>
+                      {t("Open CSV")}<small>{t("Switch lists for this session")}</small>
                     </span>
                   </button>
                   {tool("document")}
@@ -499,12 +523,12 @@ export function Management({
                   <PrivateCatalog settings revision={revision} busy={busy || changed}
                     request={localRequest} apply={apply} exclusive={exclusive} />
                 )}
-                <h3>Atualização</h3>
+                <h3>{t("Updates")}</h3>
                 <input
                   ref={picker}
                   type="file"
                   hidden
-                  aria-label="Ficheiro de atualização"
+                  aria-label={t("Update file")}
                   accept=".csv,.txt,.zip"
                   onChange={(event) => {
                     const file = event.target.files?.[0];
@@ -519,42 +543,42 @@ export function Management({
                   >
                     <FilePlus2 />
                     <span>
-                      Atualizar catálogo
-                      <small>Adicionar novos túneis de CSV, TXT ou ZIP</small>
+                      {t("Update catalog")}
+                      <small>{t("Add new tunnels from CSV, TXT or ZIP")}</small>
                     </span>
                   </button>
                   <button disabled={busy} onClick={reload}>
                     <FileClock />
                     <span>
-                      Recarregar CSV<small>Mantém as ligações abertas</small>
+                      {t("Reload CSV")}<small>{t("Keep connections open")}</small>
                     </span>
                   </button>
                   {activeCount > 0 && (
                     <button disabled={busy || changed} onClick={restart}>
                       <Power />
                       <span>
-                        Recarregar e reiniciar
+                        {t("Reload and restart")}
                         <small className="warning">
-                          Interrompe{" "}
+                          {t("Interrupts")}{" "}
                           {activeCount === 1
-                            ? "1 ligação"
-                            : activeCount + " ligações"}{" "}
-                          após confirmação
+                            ? "1 connection"
+                            : activeCount + t(" connections")}{" "}
+                          {t("after confirmation")}
                         </small>
                       </span>
                     </button>
                   )}
                 </section>
                 <details className="advanced">
-                  <summary>Aplicação TN-LX {appVersion}</summary>
+                  <summary>{t("TN-LX application")} {appVersion}</summary>
                   {localRequest && updates.status?.enabled !== false ? (
                     <UpdateSettings updates={updates} busy={busy} close={close} />
                   ) : (<>
                   <p className="advice">
                     {localRequest
-                      ? "A atualização automática está desativada nesta sessão."
-                      : "A consulta ao GitHub é manual."}{" "}
-                    O catálogo e as configurações ficam no computador.
+                      ? t("Automatic updates are disabled for this session.")
+                      : t("Check GitHub manually.")}{" "}
+                    {t("Your catalog and settings stay on this computer.")}
                   </p>
                   <button
                     className="action"
@@ -569,24 +593,24 @@ export function Management({
                       })
                     }
                   >
-                    Verificar versão
+                    {t("Check version")}
                   </button>
                   {release !== undefined && (
                     <p role="status">
                       {release === null
-                        ? "Ainda não há uma versão pública disponível."
+                        ? t("No public release available yet.")
                         : newer
-                          ? "Versão " + release + " disponível."
-                          : "Já tens a versão mais recente ou uma versão posterior."}
+                          ? t("Version ") + release + t(" available.")
+                          : t("You already have the latest release or a newer build.")}
                     </p>
                   )}
                   {newer && (
                     <>
                       <p className="advice">
                         {localRequest
-                          ? "Fecha a sessão e volta a abrir pelo lançador. Se a atualização não estiver disponível, instala o novo pacote com o mesmo perfil."
-                          : "Fecha o TN-LX e executa o instalador da nova versão para o teu sistema."}{" "}
-                        Mantém uma cópia da versão anterior.
+                          ? t("End this session and reopen it with the launcher. If the update is unavailable, install the new package using the same profile.")
+                          : t("Close TN-LX and run the new installer for your system.")}{" "}
+                        {t("Keep a copy of the previous version.")}
                       </p>
                       <button
                         disabled={busy}
@@ -600,14 +624,14 @@ export function Management({
                           })
                         }
                       >
-                        Abrir versões no GitHub
+                        {t("View releases on GitHub")}
                       </button>
                     </>
                   )}
                   </>)}
                 </details>
                 <details className="advanced">
-                  <summary>Restauro, exportação e validação</summary>
+                  <summary>{t("Restore, export and validate")}</summary>
                   <section className="tools">
                     {tool("restore")}
                     {tool("export")}
@@ -620,14 +644,14 @@ export function Management({
             )}
             {["add", "import", "restore", "document"].includes(mode) && (
               <label>
-                Ficheiro de destino
+                {t("Destination file")}
                 <select
                   value={scope}
                   onChange={(e) => setScope(e.target.value as Tunnel["origin"])}
                 >
-                  <option value="local">Local (sobreposição pessoal)</option>
+                  <option value="local">{t("Local (personal overlay)")}</option>
                   <option value="shared">
-                    Partilhado ({original?.source})
+                    {t("Shared (")}{original?.source})
                   </option>
                 </select>
               </label>
@@ -635,11 +659,10 @@ export function Management({
             {mode === "document" && (
               <>
                 <p>
-                  Guarde um ficheiro de cada vez. A versão local tem prioridade
-                  sobre a partilhada.
+                  {t("Save one file at a time. Local settings take precedence over shared settings.")}
                 </p>
                 <label>
-                  Conteúdo CSV
+                  {t("CSV contents")}
                   <textarea
                     spellCheck={false}
                     rows={13}
@@ -654,7 +677,7 @@ export function Management({
             )}
             {mode === "edit" && (
               <p>
-                {scope === "local" ? "Sobreposição local" : "CSV partilhado"} /{" "}
+                {scope === "local" ? t("Local overlay") : t("Shared CSV")} /{" "}
                 {task.row?.group} / {task.row?.service}
               </p>
             )}
@@ -662,12 +685,11 @@ export function Management({
               <>
                 {portFix && (
                   <p>
-                    Escolhe uma porta livre entre 1024 e 65535 para substituir a
-                    porta {task.row?.local_port}. O CSV partilhado fica intacto.
+                    {t("Choose a free port between 1024 and 65535 to replace port")} {task.row?.local_port}{t(". The shared CSV is preserved.")}
                   </p>
                 )}
                 <section className="form-grid">
-                  {Object.entries(fields)
+                  {Object.entries(fields())
                     .filter(([field]) => !portFix || field === "local_port")
                     .map(([field, label]) => (
                       <label key={field}>
@@ -683,7 +705,7 @@ export function Management({
                               group: "LAB",
                               service: "PostgreSQL",
                               local_port: "15432",
-                              remote_ip: "db.exemplo.pt",
+                              remote_ip: "db.example.test",
                               remote_port: "5432",
                             }[field]
                           }
@@ -700,18 +722,17 @@ export function Management({
                   ))}
                 </datalist>
                 <p className="advice">
-                  No teu computador, usa{" "}
-                  <code>localhost:{values.local_port || "porta"}</code> para
-                  chegar a{" "}
+                  {t("On this computer, use")}{" "}
+                  <code>localhost:{values.local_port || t("port")}</code> {t("to reach")}{" "}
                   <code>
-                    {values.remote_ip || "destino"}:
-                    {values.remote_port || "porta"}
+                    {values.remote_ip || t("destination")}:
+                    {values.remote_port || t("port")}
                   </code>{" "}
-                  pelo servidor SSH.
+                  {t("through the SSH server.")}
                 </p>
                 {task.row?.state === "up" && (
                   <p className="warning">
-                    Desliga este túnel antes de guardar ou remover.
+                    {t("Disconnect this tunnel before saving or removing it.")}
                   </p>
                 )}
                 {mode === "edit" && !portFix && (
@@ -720,7 +741,7 @@ export function Management({
                     disabled={busy || changed}
                     onClick={() => stage("remove")}
                   >
-                    Remover
+                    {t("Remove")}
                   </button>
                 )}
               </>
@@ -728,18 +749,17 @@ export function Management({
             {mode === "pull" && (
               <>
                 <p>
-                  Obter um CSV e comparar com {original?.source}. Os túneis
-                  locais mantêm prioridade.
+                  {t("Fetch a CSV and compare it with")} {original?.source}{t(". Local tunnels take precedence.")}
                 </p>
                 <label>
-                  URL do CSV
+                  {t("CSV URL")}
                   <input
                     type="url"
                     autoComplete="off"
                     placeholder={
                       prefs?.has_url
-                        ? "Usar origem guardada"
-                        : "https://exemplo.pt/tuneis.csv"
+                        ? t("Use saved source")
+                        : "https://example.test/tuneis.csv"
                     }
                     value={text}
                     onChange={(e) => setText(e.target.value)}
@@ -749,18 +769,16 @@ export function Management({
             )}
             {mode === "restore" && (
               <p>
-                Recuperar a última cópia .bak do CSV escolhido. Pode rever as
-                diferenças antes de guardar.
+                {t("Restore the last .bak copy of the selected CSV. Review the differences before saving.")}
               </p>
             )}
             {mode === "import" && (
               <>
                 <p>
-                  O JSON substitui o conteúdo do ficheiro escolhido. Use campos
-                  em português ou inglês.
+                  {t("JSON replaces the contents of the selected file. English and Portuguese fields are supported.")}
                 </p>
                 <label>
-                  Abrir ficheiro JSON
+                  {t("Open JSON file")}
                   <input
                     type="file"
                     accept=".json"
@@ -777,7 +795,7 @@ export function Management({
                   />
                 </label>
                 <label>
-                  Colar JSON
+                  {t("Paste JSON")}
                   <textarea
                     rows={7}
                     value={text}
@@ -785,30 +803,58 @@ export function Management({
                   />
                 </label>
                 <button className="action" onClick={() => setText(example)}>
-                  Inserir exemplo
+                  {t("Insert example")}
                 </button>
+              </>
+            )}
+            {mode === "mcp" && (
+              <>
+                <p>{t("Choose what assistants can do in each environment on this profile.")}</p>
+                {!groups.length && <p>{t("Open a catalog with at least one environment first.")}</p>}
+                {groups.map((group, index) => (
+                  <section key={group}>
+                    <label>
+                      {group}
+                      <select
+                        aria-label={group}
+                        aria-describedby={`access-${index}`}
+                        value={access[group]}
+                        onChange={(event) =>
+                          patch("mcp_access", { ...access, [group]: event.target.value })
+                        }
+                      >
+                        {Object.entries(levels()).map(([key, [label]]) => (
+                          <option key={key} value={key}>{label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <p className="advice" id={`access-${index}`}>{levels()[access[group]][1]}</p>
+                  </section>
+                ))}
+                <p className="advice">
+                  {t("Client restrictions still apply. Saving replaces inherited permissions. Reconnect the MCP client to refresh its tools. Access reductions apply immediately.")}
+                </p>
               </>
             )}
             {mode === "settings" && hosts && (
               <>
                 <label>
-                  Servidor SSH
+                  {t("SSH server")}
                   <input
                     aria-describedby="host-advice"
                     autoComplete="off"
-                    placeholder="utilizador@bastiao.exemplo.pt"
+                    placeholder="user@bastion.example.test"
                     value={String(changes.ssh_host ?? hosts.ssh_host)}
                     onChange={(e) => patch("ssh_host", e.target.value)}
                   />
                 </label>
                 <p id="host-advice" className="advice">
-                  Usa o mesmo destino que escreves depois de <code>ssh</code>.
-                  Pode ser um alias do OpenSSH ou{" "}
-                  <code>utilizador@servidor</code>.
+                  {t("Enter the destination you normally type after")} <code>ssh</code>{t(". Use an OpenSSH alias or")}{" "}
+                  <code>user@server</code>.
                 </p>
                 {hosts.aliases?.length ? (
-                  <section className="suggestions" aria-label="Perfis OpenSSH">
-                    <span>Perfis OpenSSH</span>
+                  <section className="suggestions" aria-label={t("OpenSSH profiles")}>
+                    <span>{t("OpenSSH profiles")}</span>
                     {hosts.aliases.length <= 3 ? (
                       hosts.aliases.map((alias) => (
                         <button
@@ -817,17 +863,17 @@ export function Management({
                           type="button"
                           onClick={() => patch("ssh_host", alias)}
                         >
-                          Usar {alias}
+                          {t("Use")} {alias}
                         </button>
                       ))
                     ) : (
                       <select
-                        aria-label="Escolher perfil OpenSSH"
+                        aria-label={t("Choose OpenSSH profile")}
                         value=""
                         onChange={(e) => patch("ssh_host", e.target.value)}
                       >
                         <option disabled value="">
-                          Escolher perfil
+                          {t("Choose profile")}
                         </option>
                         {hosts.aliases.map((alias) => (
                           <option key={alias}>{alias}</option>
@@ -838,17 +884,16 @@ export function Management({
                 ) : (
                   <section
                     className="suggestions"
-                    aria-label="Exemplos de servidor"
+                    aria-label={t("Server examples")}
                   >
-                    <span>Exemplos</span>
-                    <code>salto-lab</code>
-                    <code>ana@bastiao.exemplo.pt</code>
+                    <span>{t("Examples")}</span>
+                    <code>lab-jump</code>
+                    <code>ana@bastion.example.test</code>
                   </section>
                 )}
                 {hostError && (
                   <p role="alert">
-                    Indica apenas o destino, sem o comando ssh, espaços ou
-                    opções.
+                    {t("Enter only the destination, without the ssh command, spaces or options.")}
                   </p>
                 )}
                 {suggestedHost && (
@@ -856,16 +901,15 @@ export function Management({
                     className="action"
                     onClick={() => patch("ssh_host", suggestedHost)}
                   >
-                    Usar {suggestedHost}
+                    {t("Use")} {suggestedHost}
                   </button>
                 )}
-                {check("ssh_agent", "Usar agente SSH", hosts.ssh_agent)}
+                {check("ssh_agent", t("Use SSH agent"), hosts.ssh_agent)}
                 <p className="advice">
-                  {agentAdvice[hosts.agent_status ?? "unknown"]} A opção
-                  aplica-se a todos os grupos deste perfil.
+                  {agentAdvice()[hosts.agent_status ?? "unknown"]} {t("This setting applies to all groups in this profile.")}
                 </p>
                 <label>
-                  Chave SSH
+                  {t("SSH key")}
                   <select
                     value={
                       changes.choose_identity
@@ -881,42 +925,41 @@ export function Management({
                   >
                     <option value="keep">
                       {prefs?.has_identity
-                        ? "Manter chave configurada"
-                        : "Usar configuração OpenSSH"}
+                        ? t("Keep configured key")
+                        : t("Use OpenSSH configuration")}
                     </option>
-                    <option value="choose">Escolher ficheiro ao rever</option>
+                    <option value="choose">{t("Choose file during review")}</option>
                     {prefs?.has_identity && (
-                      <option value="remove">Remover referência à chave</option>
+                      <option value="remove">{t("Remove key reference")}</option>
                     )}
                   </select>
                 </label>
                 <p className="advice">
                   {changes.remove_identity
-                    ? "O ficheiro da chave será preservado."
+                    ? t("The key file will be preserved.")
                     : changes.choose_identity
-                      ? "Ao rever, escolhe a chave privada, por exemplo id_ed25519. O ficheiro .pub contém a chave pública."
-                      : "Se usas uma chave protegida, desbloqueia-a no agente antes de ligar. Selecionar um ficheiro limita as identidades que o agente pode oferecer."}
+                      ? t("During review, select your private key, such as id_ed25519. The .pub file contains your public key.")
+                      : t("Unlock protected keys in your agent before connecting. Selecting a file limits which identities the agent can offer.")}
                 </p>
                 <details className="advanced">
-                  <summary>Servidores por grupo</summary>
+                  <summary>{t("Servers by group")}</summary>
                   <p className="advice">
-                    Preenche apenas os grupos que usam outro bastião. Deixa o
-                    campo vazio para usar o servidor principal.
+                    {t("Enter only groups using a different bastion. Leave blank to use the default server.")}
                   </p>
                   {groupNames.map((name) => (
                     <label key={name}>
                       {name}
                       <small>
                         {Object.hasOwn(jumps, name) && jumps[name].trim()
-                          ? "Servidor próprio"
-                          : "Herdado (" +
-                            (defaultHost || "Por configurar") +
+                          ? t("Custom server")
+                          : t("Inherited (") +
+                            (defaultHost || t("Not configured")) +
                             ")"}
                       </small>
                       <input
-                        aria-label={"Servidor de " + name}
+                        aria-label={t("Server for ") + name}
                         value={Object.hasOwn(jumps, name) ? jumps[name] : ""}
-                        placeholder={defaultHost || "Servidor principal"}
+                        placeholder={defaultHost || t("Default server")}
                         onChange={(e) => {
                           const next = { ...jumps, [name]: e.target.value };
                           patch("jump_hosts", next);
@@ -926,8 +969,8 @@ export function Management({
                   ))}
                   <section className="extra-host">
                     <input
-                      aria-label="Nome do novo grupo"
-                      placeholder="Outro grupo"
+                      aria-label={t("New group name")}
+                      placeholder={t("Another group")}
                       value={extraGroup}
                       onChange={(e) => setExtraGroup(e.target.value)}
                     />
@@ -945,26 +988,26 @@ export function Management({
                         setExtraGroup("");
                       }}
                     >
-                      Adicionar grupo
+                      {t("Add group")}
                     </button>
                   </section>
                 </details>
                 {check(
                   "gui_auto_reconnect",
-                  "Reconectar túneis iniciados nesta sessão",
+                  t("Reconnect tunnels started this session"),
                   prefs?.gui_auto_reconnect,
                 )}
                 <details className="advanced">
-                  <summary>Preferências de arranque e atualização</summary>
+                  <summary>{t("Startup and refresh settings")}</summary>
                   <label>
-                    URL de sincronização
+                    {t("Sync URL")}
                     <input
                       type="url"
                       autoComplete="off"
                       placeholder={
                         prefs?.has_url
-                          ? "Manter endereço guardado"
-                          : "https://exemplo.pt/tuneis.csv"
+                          ? t("Keep saved address")
+                          : "https://example.test/tuneis.csv"
                       }
                       value={String(changes.shared_csv_url ?? "")}
                       onChange={(e) =>
@@ -977,12 +1020,12 @@ export function Management({
                       className="action"
                       onClick={() => patch("shared_csv_url", "")}
                     >
-                      Esquecer URL
+                      {t("Forget URL")}
                     </button>
                   )}
                   <section className="form-grid">
                     <label>
-                      Atualizar estado (s)
+                      {t("Refresh status (s)")}
                       <input
                         type="number"
                         min={1}
@@ -999,14 +1042,14 @@ export function Management({
                     </label>
                   </section>
                   <label>
-                    Grupo inicial
+                    {t("Startup group")}
                     <select
                       value={String(
                         changes.default_group ?? prefs?.default_group ?? "",
                       )}
                       onChange={(e) => patch("default_group", e.target.value)}
                     >
-                      <option value="">Todos os grupos</option>
+                      <option value="">{t("All groups")}</option>
                       {[
                         ...new Set(
                           original?.rows.map((r) => r.group).filter(Boolean),
@@ -1018,22 +1061,22 @@ export function Management({
                   </label>
                   {check(
                     "pause_on_blur",
-                    "Pausar atualização com a janela oculta",
+                    t("Pause refresh when the window is hidden"),
                     prefs?.pause_on_blur,
                   )}
                   {check(
                     "remember",
-                    "Usar este CSV no arranque",
+                    t("Use this CSV at startup"),
                     prefs?.saved_source,
                   )}
                   {check(
                     "autoreload",
-                    "Recarregar CSV automaticamente",
+                    t("Reload CSV automatically"),
                     prefs?.autoreload,
                   )}
                   {check(
                     "dark_mode",
-                    "Modo escuro no arranque",
+                    t("Dark mode at startup"),
                     original?.dark,
                   )}
                 </details>

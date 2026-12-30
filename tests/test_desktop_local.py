@@ -423,3 +423,16 @@ def test_reuses_successful_portable_startup_check(tmp_path, monkeypatch):
         result = app.check_updates("timer", 1005)
         assert result["lastCheck"] == 1000 and result["nextCheck"] == 1900
         assert app.check_job is None
+
+
+def test_language_survives_port_changes_without_profile_edits(tmp_path, runner, monkeypatch):
+    marker = tmp_path / "ui" / "language"
+    monkeypatch.setattr(local, "LANGUAGE_FILE", marker)
+    assert runner.invoke("language", {})["language"] == "auto"
+    assert not marker.exists()
+    for choice in ("pt-PT", "pt-BR", "es-ES", "en-US", "auto"):
+        assert runner.invoke("language", {"language": choice})["ok"]
+        with local.LocalApp(tmp_path, {}) as second:
+            assert second.invoke("language", {})["language"] == choice
+    assert not runner.invoke("language", {"language": "../bad"})["ok"]
+    assert not (tmp_path / "app_config.json").exists()

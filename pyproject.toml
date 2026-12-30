@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tnlx"
-version = "1.4.5rc2"
-description = "SSH Tunnel Manager — GUI and CLI for managing SSH port-forwarding tunnels from a CSV config file"
+version = "1.6.0"
+description = "Manage SSH tunnels from a desktop interface, the command line or an MCP client."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -27,7 +27,7 @@ classifiers = [
     "Topic :: Internet",
     "Topic :: System :: Networking",
     "Topic :: Utilities",
-    "Natural Language :: Portuguese",
+    "Natural Language :: English",
 ]
 dependencies = [
     "customtkinter>=5.2.0",

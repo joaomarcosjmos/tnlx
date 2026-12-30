@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import React, { useState } from "react";
 import {
   BookOpen,
@@ -16,32 +17,32 @@ import { Dialog } from "./TunnelActions";
 export const example = JSON.stringify(
   [
     {
-      grupo: "LAB",
-      servico: "API",
-      porta_local: 8080,
-      ip_remoto: "api.test",
-      porta_remota: 80,
+      group: "LAB",
+      service: "API",
+      local_port: 8080,
+      remote_ip: "api.test",
+      remote_port: 80,
     },
   ],
   null,
   2,
 );
 
-const topics = [
-  ["settings", "Configurar SSH", "Abrir configuração SSH", KeyRound],
-  ["add", "Criar um túnel", "Abrir novo túnel", Cable],
-  ["csv", "Abrir um CSV", "Escolher ficheiro CSV", FolderOpen],
-  ["import", "Importar um JSON", "Abrir importação JSON", FileJson],
-] as const;
-type Topic = (typeof topics)[number][0];
+const topics = () => ([
+  ["settings", t("Set up SSH"), t("Open SSH settings"), KeyRound],
+  ["add", t("Create a tunnel"), t("Open new tunnel"), Cable],
+  ["csv", t("Open a CSV"), t("Choose CSV file"), FolderOpen],
+  ["import", t("Import JSON data"), t("Open JSON import"), FileJson],
+] as const);
+type Topic = (ReturnType<typeof topics>)[number][0];
 
 export function InlineGuide({ topic }: { topic: Topic }) {
   const [open, setOpen] = useState(false);
   const title = {
-    add: "Como preencher estes campos?",
-    settings: "Como configurar o acesso SSH?",
-    import: "O que acontece ao importar?",
-    csv: "Qual é o formato do CSV?",
+    add: t("How do I fill in these fields?"),
+    settings: t("How do I set up SSH access?"),
+    import: t("What happens when I import?"),
+    csv: t("What is the CSV format?"),
   }[topic];
   return (
     <section className="inline-guide">
@@ -65,93 +66,73 @@ function GuideSteps({ topic }: { topic: Topic }) {
       {topic === "settings" && (
         <>
           <li>
-            Em <b>Gestão</b>, abre <b>Configuração SSH</b> e indica o servidor
-            de passagem que a equipa te atribuiu. Se no terminal usas{" "}
-            <code>ssh salto-lab</code>, escreve apenas <code>salto-lab</code>.
-            Também podes usar <code>ana@bastiao.exemplo.pt</code>.
+            {t("In")} <b>{t("Management")}</b>{t(", open")} <b>{t("SSH settings")}</b> {t("and enter the bastion assigned by your team. If you normally run")}{" "}
+            <code>ssh lab-jump</code>{t(", enter only")} <code>lab-jump</code>{t(". You can also use")} <code>ana@bastion.example.test</code>.
           </li>
           <li>
-            Se já tens uma chave configurada no OpenSSH, podes mantê-la. Se
-            precisares de indicar uma chave, seleciona{" "}
-            <b>Escolher ficheiro ao rever</b> e escolhe a chave privada no teu
-            computador. Nunca coles a chave ou a palavra-passe nos campos.
+            {t("Keep your existing OpenSSH key or select")}{" "}
+            <b>{t("Choose file during review")}</b> {t("to pick a private key on this computer. Never paste key contents or passwords into these fields.")}
           </li>
           <li>
-            Se usas uma chave protegida, desbloqueia-a no agente do sistema e
-            ativa <b>Usar agente SSH</b>. Revê e confirma a alteração. O TN-LX
-            não pede palavras-passe nem encaminha o agente para o servidor.
+            {t("For a protected key, unlock it in your system agent and enable")} <b>{t("Use SSH agent")}</b>{t(". Review and confirm the change. TN-LX never asks for passwords or forwards the agent to the server.")}
           </li>
           <li>
-            Em <b>Servidores por grupo</b>, preenche apenas os ambientes com um
-            servidor diferente. Os restantes usam o principal.
+            {t("In")} <b>{t("Servers by group")}</b>{t(", enter only exceptions. Other groups use the default server.")}
           </li>
           <li>
-            Clica em <b>Rever alterações</b> e depois em{" "}
-            <b>Confirmar alterações</b>. Para verificar o acesso, usa{" "}
-            <b>Ligar</b> num serviço autorizado. Se falhar, abre{" "}
-            <b>Diagnóstico</b> e confirma o servidor e a chave.
+            {t("Click")} <b>{t("Review changes")}</b> {t("and then")}{" "}
+            <b>{t("Confirm changes")}</b>{t(". To check access, click")}{" "}
+            <b>{t("Connect")}</b> {t("on an authorized service. If it fails, open")}{" "}
+            <b>{t("Diagnostics")}</b> {t("and check the server and key.")}
           </li>
         </>
       )}
       {topic === "add" && (
         <>
           <li>
-            Em <b>Novo túnel</b>, mantém o destino <b>Local</b> para preservar o
-            CSV da equipa. Configura o SSH antes de ligar.
+            {t("In")} <b>{t("New tunnel")}</b>{t(", keep the destination set to")} <b>{t("Local")}</b> {t("to preserve the team CSV. Configure SSH before connecting.")}
           </li>
           <li>
-            Em <b>Grupo</b>, indica o ambiente. Em <b>Serviço</b>, usa um nome
-            único nesse grupo. Por exemplo, <code>LAB</code> e <code>API</code>.
+            {t("In")} <b>{t("Group")}</b>{t(", enter the environment. In")} <b>{t("Service")}</b>{t(", use a unique name within the group. For example,")} <code>LAB</code> {t("and")} <code>API</code>.
           </li>
           <li>
-            Escolhe uma <b>Porta local</b> livre, por exemplo <code>8080</code>.
-            Em <b>Destino ou IP</b> e <b>Porta remota</b>, indica o endereço e a
-            porta do serviço acessível pelo servidor SSH, por exemplo{" "}
-            <code>api.test</code> e <code>80</code>.
+            {t("Choose an available")} <b>{t("Local port")}</b> {t("such as")} <code>8080</code>{t(". In")} <b>{t("Destination or IP")}</b> {t("and")} <b>{t("Remote port")}</b>{t(", enter the address and port reachable from the SSH server, for example")}{" "}
+            <code>api.test</code> {t("and")} <code>80</code>.
           </li>
           <li>
-            Usa os dados reais da equipa, revê e confirma. Na lista, clica em{" "}
-            <b>Ligar</b>. Neste exemplo, o teu cliente usa{" "}
-            <code>localhost:8080</code>. Se a porta estiver ocupada, escolhe{" "}
-            <b>Resolver</b> e revê a alternativa.
+            {t("Use your team's settings, review and confirm. In the list, click")}{" "}
+            <b>{t("Connect")}</b>{t(". In this example, your client uses")}{" "}
+            <code>localhost:8080</code>{t(". If the port is busy, click")}{" "}
+            <b>{t("Resolve")}</b> {t("and review the alternative.")}
           </li>
           <li>
-            Em <b>Porta local</b>, clica no número para copiar só a porta. O
-            globo copia a URL HTTP, por exemplo{" "}
-            <code>http://localhost:8080</code>, sem abrir a página nem ligar o
-            túnel.
+            {t("In")} <b>{t("Local port")}</b>{t(", click the number to copy just the port. The globe copies the HTTP URL, for example")}{" "}
+            <code>http://localhost:8080</code>{t(", without opening the page or starting the tunnel.")}
           </li>
           <li>
-            Clica no ícone de ligação junto ao serviço. Mesmo com o túnel
-            inativo, podes escolher e copiar o endereço para o teu cliente. Para
-            uma página web, escolhe HTTP ou HTTPS e indica o caminho, por
-            exemplo <code>/index.html</code>. Com o túnel ativo, só{" "}
-            <b>Abrir no navegador</b> abre a página.
+            {t("Click the link icon beside the service to copy its address even while disconnected. For a web page, choose HTTP or HTTPS and enter a path such as")} <code>/index.html</code>{t(". When connected, click")}{" "}
+            <b>{t("Open in browser")}</b> {t("to visit the page.")}
           </li>
         </>
       )}
       {topic === "csv" && (
         <>
           <li>
-            Em <b>Gestão</b>, clica em <b>Abrir CSV</b> e escolhe o ficheiro da
-            equipa. A lista muda para esta sessão sem copiar as linhas para o
-            catálogo anterior.
+            {t("In")} <b>{t("Management")}</b>{t(", click")} <b>{t("Open CSV")}</b> {t("and choose the team file. This switches the list for this session and preserves your previous catalog.")}
           </li>
           <li>
-            Usa uma linha por serviço, com os campos separados por ponto e
-            vírgula, nesta ordem. O cabeçalho é opcional e começa por{" "}
+            {t("Use one line per service. Separate the fields with semicolons in the order shown. The optional header starts with")}{" "}
             <code>#</code>.
             <pre>
-              <code># grupo;servico;porta_local;ip_remoto;porta_remota</code>
+              <code># group;service;local_port;remote_ip;remote_port</code>
               {"\n"}
               <code>LAB;API;8080;api.test;80</code>
             </pre>
           </li>
           <li>
-            Se o ficheiro mudar, usa <b>Recarregar</b>. Para voltar a abri-lo no
-            arranque, abre <b>Configuração SSH</b>, expande{" "}
-            <b>Preferências de arranque e atualização</b> e marca{" "}
-            <b>Usar este CSV no arranque</b>, revê e confirma.
+            {t("If the file changes, click")} <b>{t("Reload")}</b>{t(". To reopen it at startup, open")} <b>{t("SSH settings")}</b>{t(", expand")}{" "}
+            <b>{t("Startup and refresh settings")}</b> {t("and select")}{" "}
+            <b>{t("Use this CSV at startup")}</b>{t(", then review and confirm.")}
           </li>
         </>
       )}
@@ -159,26 +140,24 @@ function GuideSteps({ topic }: { topic: Topic }) {
         <>
           <li>
             <strong>
-              A importação substitui todas as linhas do ficheiro de destino.
+              {t("Importing replaces all rows in the destination file.")}
             </strong>{" "}
-            Para acrescentar apenas um serviço, usa <b>Novo túnel</b>.
+            {t("To add a single service, use")} <b>{t("New tunnel")}</b>.
           </li>
           <li>
-            Em <b>Gestão</b>, abre <b>Importar JSON</b> e escolhe o destino.{" "}
-            <b>Local</b> substitui a tua lista pessoal. <b>Partilhado</b>{" "}
-            substitui o CSV base. Confirma o ficheiro antes de continuar.
+            {t("In")} <b>{t("Management")}</b>{t(", open")} <b>{t("Import JSON")}</b> {t("and select the destination.")}{" "}
+            <b>{t("Local")}</b> {t("replaces your personal list.")} <b>{t("Shared")}</b>{" "}
+            {t("replaces the base CSV. Check the file before continuing.")}
           </li>
           <li>
-            Seleciona um ficheiro JSON ou cola o conteúdo. Usa um objeto ou uma
-            lista de objetos como neste exemplo fictício.
+            {t("Select a JSON file or paste an object or array of objects like this example.")}
             <pre>
               <code>{example}</code>
             </pre>
           </li>
           <li>
-            Em <b>Rever alterações</b>, verifica também as remoções. Se algo
-            estiver errado, cancela. Ao confirmar, o TN-LX guarda uma cópia{" "}
-            <code>.bak</code> do ficheiro anterior, se existir.
+            {t("In")} <b>{t("Review changes")}</b>{t(", check for removals too. Cancel if anything looks wrong. TN-LX saves a backup")}{" "}
+            <code>.bak</code> {t("of the previous file if one exists.")}
           </li>
         </>
       )}
@@ -217,17 +196,15 @@ export function Help({
     );
   }
   return (
-    <Dialog title="Guia rápido" close={close}>
+    <Dialog title={t("Quick guide")} close={close}>
       <section className="help-guide">
         <p>
-          Escolhe uma tarefa. Os exemplos são fictícios e não alteram a tua
-          configuração.
+          {t("Choose a task. These examples use fictional data and leave your settings intact.")}
         </p>
         {!ready && (
           <section className="guide-setup">
             <p>
-              Para guardar alterações, abre um CSV ou escolhe um perfil no ecrã
-              inicial.
+              {t("To save changes, open a CSV or choose a profile on the home screen.")}
             </p>
             {missing && (
               <button
@@ -235,7 +212,7 @@ export function Help({
                 disabled={busy}
                 onClick={() => start("initialize")}
               >
-                Criar configuração vazia
+                {t("Create empty configuration")}
               </button>
             )}
           </section>
@@ -244,12 +221,12 @@ export function Help({
           <section className="guide-topic">
             <button className="guide-heading" onClick={() => setUpdating(true)}>
               <RefreshCw size={18} />
-              Atualizações e catálogo
-              <span className="guide-tour-label">Tour</span>
+              {t("Updates and catalog")}
+              <span className="guide-tour-label">{t("Tour")}</span>
             </button>
           </section>
         )}
-        {topics.map(([id, label, action, Icon]) => {
+        {topics().map(([id, label, action, Icon]) => {
           const open = active === id;
           return (
             <section className="guide-topic" key={id}>
@@ -284,7 +261,7 @@ export function Help({
           );
         })}
         <button className="guide-replay" onClick={replay}>
-          <BookOpen size={17} /> Tour guiado
+          <BookOpen size={17} /> {t("Guided tour")}
         </button>
       </section>
     </Dialog>

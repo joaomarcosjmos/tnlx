@@ -159,7 +159,7 @@ def _blocked(target, group, operation):
     )
 
 
-def lifecycle(operation, file, target, *, denied_groups=()):
+def lifecycle(operation, file, target, *, denied_groups=(), approve=None):
     if operation not in ("up", "down"):
         raise ValueError("Invalid tunnel operation")
     requested_group = target.split("/", 1)[0]
@@ -180,6 +180,8 @@ def lifecycle(operation, file, target, *, denied_groups=()):
         return CommandResult(
             {"error": "target_not_found", "target": target}, EXIT_NOT_FOUND, diagnostic
         )
+    if approve is not None and not approve(rows):
+        return CommandResult({"error": "approval_denied", "target": target}, EXIT_CONFIG)
     if operation == "down":
         results = stop_batch(rows, source=manager.csv_path)
         return CommandResult(results, diagnostic=diagnostic)

@@ -10,7 +10,6 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
-from urllib.request import urlopen
 
 from tnlx import state
 from tnlx.application.catalog import key, read_catalog
@@ -29,6 +28,7 @@ from tnlx.domain.catalog import FIELDS, PT, validate
 from tnlx.domain.errors import RequestError, require
 from tnlx.infrastructure import sessions
 from tnlx.infrastructure.csv_catalog import default_local_overlay_path, line_for
+from tnlx.infrastructure.https_io import open_https as urlopen
 from tnlx.infrastructure.json_catalog import parse_tunnels_json
 from tnlx.infrastructure.local_files import MAX, atomic, contents
 
@@ -100,16 +100,16 @@ def compare(before, after):
     changes = []
     for target, (_, fields) in after.items():
         label = " / ".join(target)
-        destination = f"porta local {fields[2]}, destino {fields[3]}:{fields[4]}"
+        destination = f"local port {fields[2]}, destination {fields[3]}:{fields[4]}"
         if target not in before:
-            changes.append(f"Adicionar {label} com {destination}")
+            changes.append(f"Add {label} with {destination}")
         elif before[target][1] != fields:
             old = before[target][1]
             changes.append(
-                f"Alterar {label}. Antes, porta local {old[2]}, destino {old[3]}:{old[4]}. Agora, {destination}"
+                f"Edit {label}. Previously, local port {old[2]}, destination {old[3]}:{old[4]}. Now, {destination}"
             )
-    changes.extend("Remover " + " / ".join(k) for k in before if k not in after)
-    return changes or ["Atualizar formatação ou ordem do ficheiro"]
+    changes.extend("Remove " + " / ".join(k) for k in before if k not in after)
+    return changes or ["Update file formatting or order"]
 
 
 def require_available(catalog, port):
@@ -272,18 +272,18 @@ def merge_preview(catalog, payload, *, allow_missing=False):
             existing += 1
             continue
         if name in current:
-            reason = "configuração existente diferente"
+            reason = "existing configuration differs"
         elif names[name] > 1:
-            reason = "definições diferentes no ficheiro"
+            reason = "conflicting entries in file"
         elif port in ports or bindings[port] > 1:
-            reason = f"porta {port} repetida"
+            reason = f"port {port} repeated"
         elif endpoint(row) in destinations or targets[endpoint(row)] > 1:
-            reason = "destino repetido neste ambiente"
+            reason = "duplicate destination in this environment"
         elif sessions.port_busy(port):
-            reason = f"porta {port} ocupada"
+            reason = f"port {port} busy"
         else:
             added.append(fields)
-            changes.append(f"{label} · porta {port} · {fields[3]}:{fields[4]}")
+            changes.append(f"{label} · port {port} · {fields[3]}:{fields[4]}")
             continue
         conflicts.append(f"{label} · {reason}")
 
@@ -331,11 +331,11 @@ def prepare(catalog, req):
             if any(
                 x in changes
                 for x in (
-                    "Servidor SSH",
-                    "Agente SSH",
-                    "Bastiões por grupo",
-                    "Alterar chave privada",
-                    "Remover chave configurada",
+                    "SSH server",
+                    "SSH agent",
+                    "Bastions by group",
+                    "Change private key",
+                    "Remove configured key",
                 )
             )
             else set()
@@ -388,8 +388,8 @@ def prepare(catalog, req):
         changes = compare(old, new)
         if alternative is not None:
             changes = [
-                f"{' / '.join(target)}. Porta local de {original['local_port']} para {alternative}",
-                "Apenas neste computador. O destino e o CSV partilhado mantêm-se.",
+                f"{' / '.join(target)}. Local port from {original['local_port']} to {alternative}",
+                "Only on this computer. The destination and shared CSV are preserved.",
             ]
         affected = {
             k
@@ -440,7 +440,7 @@ class Reconnect:
                 continue
             if attempts >= 5:
                 self.pending.pop(target)
-                events.append(" / ".join(target) + ". Limite de reconexões atingido")
+                events.append(" / ".join(target) + ". Reconnection limit reached")
                 continue
             action, reason = start_tunnel(
                 source, source=catalog.source, configured=catalog.rows, config=catalog.cfg,
@@ -449,12 +449,12 @@ class Reconnect:
             if action in ("noop", "skipped") or (action == "failed" and reason != "ssh"):
                 self.pending.pop(target)
                 status = (
-                    "interrompida. Verifica o acesso SSH." if action == "failed" else "cancelada"
+                    "interrupted. Check SSH access." if action == "failed" else "canceled"
                 )
             else:
                 self.pending[target] = (monotonic() + min(4 * 2**attempts, 60), attempts + 1, token)
-                status = "solicitada" if action == "started" else "sem ligação"
-            events.append(" / ".join(target) + ". Reconexão " + status)
+                status = "requested" if action == "started" else "disconnected"
+            events.append(" / ".join(target) + ". Reconnection " + status)
             break
         return events
 

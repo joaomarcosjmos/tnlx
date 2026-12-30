@@ -17,6 +17,7 @@ UPDATE_MODULES = (
     "application/updates",
     "domain/release_versions",
     "infrastructure/github_releases",
+    "infrastructure/https_io",
     "infrastructure/update_cache",
     "infrastructure/update_verification",
 )
@@ -40,6 +41,7 @@ LAYER_MODULES = (
     "infrastructure/__init__",
     "infrastructure/csv_catalog",
     "infrastructure/json_catalog",
+    "infrastructure/local_approval",
     "infrastructure/local_files",
     "infrastructure/onedrive",
     "infrastructure/openssh",
@@ -48,12 +50,13 @@ LAYER_MODULES = (
     "infrastructure/signed_catalog",
     "infrastructure/ssh_auth",
     "interfaces/__init__",
+    "interfaces/mcp_policy",
     "interfaces/tunnel_commands",
 )
 
 BOOTSTRAP = """import sys
 if sys.version_info < (3,10):
-    raise SystemExit("TN-LX requer Python 3.10 ou superior.")
+    raise SystemExit("TN-LX requires Python 3.10 or later.")
 if sys.argv[1:2] == ["--verified-release"]:
     del sys.argv[1]
 else:
@@ -70,7 +73,7 @@ if sys.argv[1:2] and sys.argv[1] in ("--mcp", "--mcp-config", "--mcp-check"):
 try:
     import psutil
 except ImportError:
-    raise SystemExit("Instale a dependência com python -m pip install psutil ou use o pacote instalável.")
+    raise SystemExit("Install psutil with python -m pip install psutil or use the installer.")
 from tnlx.desktop_local import main
 main()
 """

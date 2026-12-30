@@ -196,7 +196,7 @@ def test_listener_suggests_personal_override_and_rechecks_at_commit(lab, monkeyp
         assert stage(state0["rows"][1]["local_port"])["error"] == "conflict"
         draft = stage(row["suggested_port"])
         assert draft["ok"] and draft["file"] == "tuneis.local.csv"
-        assert f"de {port} para {row['suggested_port']}" in draft["changes"][0]
+        assert f"from {port} to {row['suggested_port']}" in draft["changes"][0]
         local = csv.with_suffix(".local.csv")
         assert not local.exists()
 

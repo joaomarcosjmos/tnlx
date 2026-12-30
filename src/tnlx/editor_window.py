@@ -1,4 +1,4 @@
-"""Janela modal para editar o CSV de túneis (adicionar, alterar, eliminar)."""
+"""Dialog for adding, editing and removing tunnels in a CSV file."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class TunnelEditorWindow(ctk.CTkToplevel):
         self.on_saved = on_saved
         self.rows: List[dict[str, Any]] = []
 
-        self.title("TN-LX · editar túneis")
+        self.title("TN-LX · Edit tunnels")
         self.geometry("920x680")
         self.minsize(720, 520)
         self._theme_dark = bool(load_app_config().get("dark_mode", False))
@@ -55,20 +55,20 @@ class TunnelEditorWindow(ctk.CTkToplevel):
         main = ctk.CTkFrame(self, fg_color=tok.bg, corner_radius=0)
         main.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
 
-        self._subtitle = tk.StringVar(value=f"Ficheiro: {self.csv_path}")
+        self._subtitle = tk.StringVar(value=f"File: {self.csv_path}")
         build_header_row(
             main,
             self._subtitle,
-            title="editar túneis",
+            title="Edit tunnels",
             dark=d,
         )
 
         ctk.CTkLabel(
             main,
             text=(
-                "Edite os dados do túnel selecionado abaixo. Ao mudar de linha na lista, as alterações "
-                "do formulário são aplicadas ao túnel que estava selecionado. Entre grupos diferentes "
-                "aparece uma linha em branco (só para separar visualmente; não é selecionável)."
+                "Edit the selected tunnel below. When you select another row, changes "
+                "are applied to the previous tunnel. Blank rows between groups "
+                "are visual separators and cannot be selected."
             ),
             wraplength=880,
             text_color=muted_text_color(d),
@@ -84,7 +84,7 @@ class TunnelEditorWindow(ctk.CTkToplevel):
         paned.add(tree_outer, weight=2)
         ctk.CTkLabel(
             tree_outer,
-            text="Lista de túneis",
+            text="Tunnel list",
             anchor="w",
             text_color=tok.fg,
         ).pack(anchor="w", padx=8, pady=(6, 4))
@@ -101,11 +101,11 @@ class TunnelEditorWindow(ctk.CTkToplevel):
             height=10,
         )
         headings = [
-            ("grupo", "Grupo", 100),
-            ("servico", "Nome", 150),
+            ("grupo", "Group", 100),
+            ("servico", "Name", 150),
             ("pl", "Local", 80),
-            ("remoto", "IP remoto", 130),
-            ("pr", "Porta rem.", 80),
+            ("remoto", "Remote IP", 130),
+            ("pr", "Remote port", 80),
         ]
         for c, h, w in headings:
             self.tree.heading(c, text=h)
@@ -135,7 +135,7 @@ class TunnelEditorWindow(ctk.CTkToplevel):
 
         ctk.CTkLabel(
             bottom,
-            text="Dados do túnel selecionado",
+            text="Selected tunnel details",
             anchor="w",
             text_color=tok.fg,
         ).pack(anchor="w", padx=8, pady=(8, 4))
@@ -144,11 +144,11 @@ class TunnelEditorWindow(ctk.CTkToplevel):
         grid.pack(fill=tk.BOTH, expand=True, padx=8, pady=(0, 8))
 
         labels = [
-            ("grupo", "Grupo"),
-            ("servico", "Nome (identificador)"),
-            ("porta_local", "Porta local"),
-            ("ip_remoto", "IP ou host remoto"),
-            ("porta_remota", "Porta remota"),
+            ("grupo", "Group"),
+            ("servico", "Name (identifier)"),
+            ("porta_local", "Local port"),
+            ("ip_remoto", "Remote IP or host"),
+            ("porta_remota", "Remote port"),
         ]
         for i, (key, label) in enumerate(labels):
             ctk.CTkLabel(grid, text=f"{label}:", text_color=tok.fg).grid(
@@ -166,19 +166,19 @@ class TunnelEditorWindow(ctk.CTkToplevel):
 
         ctk.CTkButton(
             btn_row,
-            text="Aplicar",
+            text="Apply",
             command=self._apply_fields,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT, padx=(0, 6))
         ctk.CTkButton(
             btn_row,
-            text="Novo túnel",
+            text="New tunnel",
             command=self._add_tunnel,
             **primary_button_kwargs(),
         ).pack(side=tk.LEFT, padx=6)
         ctk.CTkButton(
             btn_row,
-            text="Remover",
+            text="Remove",
             command=self._delete_line,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT, padx=6)
@@ -188,13 +188,13 @@ class TunnelEditorWindow(ctk.CTkToplevel):
 
         ctk.CTkButton(
             btn_row2,
-            text="Guardar e fechar",
+            text="Save and close",
             command=self._save,
             **primary_button_kwargs(),
         ).pack(side=tk.LEFT, padx=(0, 6))
         ctk.CTkButton(
             btn_row2,
-            text="Cancelar",
+            text="Cancel",
             command=self._on_cancel,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT, padx=6)
@@ -205,8 +205,8 @@ class TunnelEditorWindow(ctk.CTkToplevel):
         self.rows, err = load_document_rows(self.csv_path)
         if err:
             messagebox.showerror(
-                "Erro ao ler CSV",
-                f"Não foi possível ler o arquivo:\n{err}",
+                "Error reading CSV",
+                f"Could not read file:\n{err}",
                 parent=self,
             )
             self.rows = []
@@ -214,7 +214,7 @@ class TunnelEditorWindow(ctk.CTkToplevel):
             self.rows = [
                 {
                     "grupo": "DEV",
-                    "servico": "exemplo",
+                    "servico": "example",
                     "porta_local": "8080",
                     "ip_remoto": "127.0.0.1",
                     "porta_remota": "8080",
@@ -235,7 +235,7 @@ class TunnelEditorWindow(ctk.CTkToplevel):
         return None
 
     def _nearest_tunnel_index(self, idx: int) -> Optional[int]:
-        """Túnel imediato acima; se não houver, o primeiro abaixo."""
+        """Select the previous tunnel, falling back to the next one."""
         for j in range(idx - 1, -1, -1):
             if not self.rows[j].get("_separator"):
                 return j
@@ -272,7 +272,7 @@ class TunnelEditorWindow(ctk.CTkToplevel):
             self.tree.insert("", tk.END, iid=iid, values=self._row_to_values(r), tags=tags)
 
     def _stash_form_into_row(self, idx: int) -> None:
-        """Copia o formulário para a linha em memória (ao mudar de seleção)."""
+        """Save the form in memory before switching rows."""
         if not (0 <= idx < len(self.rows)):
             return
         r = self.rows[idx]
@@ -283,7 +283,7 @@ class TunnelEditorWindow(ctk.CTkToplevel):
         self.tree.item(str(idx), values=self._row_to_values(r))
 
     def _on_tree_button1(self, event: Any) -> Optional[str]:
-        """Evita selecionar linhas separadoras ao clicar; passa o foco ao túnel vizinho."""
+        """Move focus to an adjacent tunnel when a separator is clicked."""
         rid = self.tree.identify_row(event.y)
         if not rid:
             return None
@@ -342,8 +342,8 @@ class TunnelEditorWindow(ctk.CTkToplevel):
         sel = self.tree.selection()
         if not sel:
             messagebox.showinfo(
-                "Seleção",
-                "Selecione uma linha na tabela.",
+                "Selection",
+                "Select a table row.",
                 parent=self,
             )
             return
@@ -357,7 +357,7 @@ class TunnelEditorWindow(ctk.CTkToplevel):
             r[k] = self._field_vars[k].get().strip()
         err = validate_tunnel_row(r)
         if err:
-            messagebox.showerror("Validação", err, parent=self)
+            messagebox.showerror("Validation", err, parent=self)
             return
         self.tree.item(sel[0], values=self._row_to_values(r))
 
@@ -365,7 +365,7 @@ class TunnelEditorWindow(ctk.CTkToplevel):
         self.rows.append(
             {
                 "grupo": "DEV",
-                "servico": "novo",
+                "servico": "new",
                 "porta_local": "8080",
                 "ip_remoto": "127.0.0.1",
                 "porta_remota": "8080",
@@ -378,11 +378,11 @@ class TunnelEditorWindow(ctk.CTkToplevel):
         self._on_select()
 
     def _init_paned_sash(self) -> None:
-        """Menos altura na lista, mais espaço para o formulário e botões."""
+        """Reserve space for the form and action buttons."""
         try:
             self.update_idletasks()
             h = max(self.winfo_height(), 520)
-            # ~30% para a tabela; painel inferior tem minsize 320px
+            # Allocate about 30% to the table and at least 320 pixels to the form.
             self._paned.sashpos(0, min(int(h * 0.30), 280))
         except tk.TclError:
             pass
@@ -391,8 +391,8 @@ class TunnelEditorWindow(ctk.CTkToplevel):
         sel = self.tree.selection()
         if not sel:
             messagebox.showinfo(
-                "Seleção",
-                "Selecione uma linha para eliminar.",
+                "Selection",
+                "Select a row to delete.",
                 parent=self,
             )
             return
@@ -400,8 +400,8 @@ class TunnelEditorWindow(ctk.CTkToplevel):
         if not (0 <= idx < len(self.rows)):
             return
         if not messagebox.askyesno(
-            "Confirmar",
-            "Eliminar esta linha?",
+            "Confirm",
+            "Delete this row?",
             parent=self,
         ):
             return
@@ -440,8 +440,8 @@ class TunnelEditorWindow(ctk.CTkToplevel):
                 err = validate_tunnel_row(r)
                 if err:
                     messagebox.showerror(
-                        "Validação",
-                        f"Dados do túnel selecionado: {err}",
+                        "Validation",
+                        f"Selected tunnel details: {err}",
                         parent=self,
                     )
                     return
@@ -452,18 +452,18 @@ class TunnelEditorWindow(ctk.CTkToplevel):
                 continue
             err = validate_tunnel_row(r)
             if err:
-                nm = (r.get("servico") or "").strip() or "sem nome"
-                gr = (r.get("grupo") or "").strip() or "sem grupo"
+                nm = (r.get("servico") or "").strip() or "unnamed"
+                gr = (r.get("grupo") or "").strip() or "no group"
                 messagebox.showerror(
-                    "Validação",
-                    f"Túnel «{nm}» ({gr}): {err}",
+                    "Validation",
+                    f"Tunnel «{nm}» ({gr}): {err}",
                     parent=self,
                 )
                 return
         err_write = save_document_rows(self.csv_path, self.rows)
         if err_write:
             messagebox.showerror(
-                "Erro ao guardar",
+                "Save failed",
                 err_write,
                 parent=self,
             )
@@ -471,8 +471,8 @@ class TunnelEditorWindow(ctk.CTkToplevel):
         if self.on_saved:
             self.on_saved()
         messagebox.showinfo(
-            "Guardado",
-            "Lista de túneis guardada com sucesso.",
+            "Saved",
+            "Tunnel list saved.",
             parent=self,
         )
         self.grab_release()

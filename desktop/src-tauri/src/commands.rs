@@ -46,7 +46,7 @@ async fn prepare(
         && payload.as_object_mut().unwrap().remove("choose_identity") == Some(json!(true))
     {
         let Some(file) = rfd::AsyncFileDialog::new()
-            .set_title("Escolher chave privada SSH")
+            .set_title("Choose SSH private key")
             .pick_file()
             .await
         else {
@@ -168,7 +168,7 @@ async fn select_source(engine: State<'_, Engine>, kind: String) -> Result<Value,
     let choice = match kind.as_str() {
         "profile" => {
             dialog
-                .set_title("Escolher pasta do perfil TN-LX")
+                .set_title("Choose TN-LX profile folder")
                 .pick_folder()
                 .await
         }

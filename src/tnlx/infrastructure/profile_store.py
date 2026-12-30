@@ -1,4 +1,4 @@
-"""Configuração persistente da aplicação (host SSH, chave privada)."""
+"""Persist SSH host settings and private key references."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ CONFIG_PATH = DATA_DIR / "app_config.json"
 
 
 def normalize_gui_active_tunnels_height(value: Any) -> int:
-    """Altura em px da lista «Túneis ativos» na GUI."""
+    """Return the height of the active tunnel list in pixels."""
     try:
         n = int(value)
     except (TypeError, ValueError):
@@ -105,7 +105,7 @@ def save_app_config(
     gui_auto_reconnect: Optional[bool] = None,
     gui_active_tunnels_height_px: Optional[int] = None,
 ) -> Optional[str]:
-    """Grava configuração (merge com valores existentes). Retorna erro ou None."""
+    """Merge settings into the existing profile and return any write error."""
     try:
         cfg = read_profile(CONFIG_PATH, strict=True, preserve_extra=True)
         if ssh_host is not None:
@@ -135,10 +135,7 @@ def resolve_startup_ssh(
     argv_csv: Optional[str],
     argv_host: Optional[str],
 ) -> Tuple[str, str, Optional[str]]:
-    """
-    Combina ficheiro guardado com argumentos da linha de comandos.
-    Prioridade: argumento CLI > csv_path guardado > CSV_DEFAULT.
-    """
+    """Resolve the CSV path from command line arguments, saved preferences or the default, in that order."""
     cfg = load_app_config()
     saved_csv = (cfg.get("csv_path") or "").strip()
     if argv_csv:

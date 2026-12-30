@@ -57,10 +57,16 @@ def check_ssh_host(host: str) -> dict:
             "no ssh_host configured in data/app_config.json",
             fix="Open the GUI settings or edit data/app_config.json directly.",
         )
+    if host.startswith("-") or host.rsplit("@", 1)[-1].startswith("-") or any(
+        c.isspace() or not c.isprintable() for c in host
+    ):
+        return _finding("error", "ssh", "invalid SSH host configuration")
     try:
         result = subprocess.run(
             ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3",
-             host, "true"],
+             "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no",
+             "-o", "StrictHostKeyChecking=yes", "-o", "PermitLocalCommand=no",
+             "--", host, "true"],
             capture_output=True,
             text=True,
             timeout=8,
@@ -113,6 +119,8 @@ def _check_identity_file_windows(path: Path) -> List[dict]:
     try:
         result = subprocess.run(
             ["icacls", str(path)], capture_output=True, text=True, timeout=5)
+        if result.returncode:
+            return [_finding("warn", "key", "Could not verify key permissions.")]
         output = result.stdout or ""
     except (OSError, subprocess.SubprocessError):
         return [_finding("warn", "key",
@@ -123,9 +131,7 @@ def _check_identity_file_windows(path: Path) -> List[dict]:
             "warn", "key",
             f"identity file {path} is accessible to {', '.join(risky)}; "
             "OpenSSH may refuse it with 'bad permissions'",
-            fix=("Restrict the ACL to your user. From the tnlx repo root:\n"
-                 "  powershell -ExecutionPolicy Bypass -File "
-                 f'.\\scripts\\fix_ssh_key_acl.ps1 -KeyPath "{path}"'))]
+            fix="Review key permissions with your OpenSSH administrator.")]
     return [_finding("ok", "key",
                      f"identity file {path} present with a restricted ACL")]
 
@@ -275,7 +281,7 @@ def check_port_conflicts(
     return findings
 
 
-def run_checks(csv_path: Optional[str] = None) -> List[dict]:
+def run_checks(csv_path: Optional[str] = None, *, verify_host: bool = False) -> List[dict]:
     """Aggregate all diagnostic checks into one flat list of findings."""
     csv_path = csv_path or CSV_DEFAULT
     cfg = load_app_config()
@@ -288,7 +294,7 @@ def run_checks(csv_path: Optional[str] = None) -> List[dict]:
     findings.extend(check_identity_file(identity_file))
     findings.append(check_csv(csv_path, ssh_host, identity_file))
     findings.extend(check_csv_local_port_collisions(csv_path, ssh_host, identity_file))
-    if ssh_finding["severity"] == "ok":
+    if verify_host and ssh_finding["severity"] == "ok":
         findings.append(check_ssh_host(ssh_host))
     findings.extend(check_port_conflicts(csv_path, ssh_host, identity_file))
     return findings

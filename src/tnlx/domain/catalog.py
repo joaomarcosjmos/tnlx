@@ -52,7 +52,7 @@ def merge_overlay_rows(
 
 
 def validate_tunnel_row(r: dict[str, Any]) -> str | None:
-    """Valida uma linha de túnel (não separador). Retorna mensagem de erro ou None."""
+    """Validate a tunnel row and return any error message."""
     if r.get("_separator"):
         return None
     g = (r.get("grupo") or "").strip()
@@ -61,23 +61,23 @@ def validate_tunnel_row(r: dict[str, Any]) -> str | None:
     rip = (r.get("ip_remoto") or "").strip()
     pr = (r.get("porta_remota") or "").strip()
     if not g:
-        return "Grupo é obrigatório."
+        return "Group is required."
     if not s:
-        return "Serviço é obrigatório."
+        return "Service is required."
     if not pl:
-        return "Porta local é obrigatória."
+        return "Local port is required."
     if not rip:
-        return "IP remoto é obrigatório."
+        return "Remote IP is required."
     if not pr:
-        return "Porta remota é obrigatória."
-    for name, val in (("Porta local", pl), ("Porta remota", pr)):
+        return "Remote port is required."
+    for name, val in (("Local port", pl), ("Remote port", pr)):
         if not val.isdigit():
-            return f"{name} deve ser numérica."
+            return f"{name} must be numeric."
         n = int(val)
         if not (1 <= n <= 65535):
-            return f"{name} deve estar entre 1 e 65535."
+            return f"{name} must be between 1 and 65535."
     if rip.startswith("-"):
-        return "IP remoto não pode começar por '-' (evita injeção de opção ssh)."
+        return "Remote IP cannot start with a hyphen."
     return None
 
 

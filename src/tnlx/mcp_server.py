@@ -1,10 +1,4 @@
-"""MCP server wrapping the tnlx CLI subcommands.
-
-Run with:
-    tnlx-mcp           # stdio transport, what Claude Code / agents will use
-
-CLI adapters and staged configuration tools share the active TN-LX profile.
-"""
+"""Stdio MCP server with a diagnostic default and explicitly enabled operations."""
 
 from __future__ import annotations
 
@@ -31,21 +25,37 @@ from tnlx.mcp_config import (
     tunnels_prepare,
 )
 
-mcp = FastMCP(
-    "tnlx",
-    instructions=(
-        "Start with setup_status. For missing SSH ask for an authorized OpenSSH alias or user@host. "
-        "Only list aliases with user permission. Use config_get for details when needed. "
-        "Prefer config_prepare or tunnels_prepare, show the "
-        "preview and ask the user before config_apply. Never ask for private key contents or "
-        "passwords. Use group names from config_get (TST for STG, PP for PRE, PRD for PROD "
-        "when those are the stored names). Run tunnels_doctor to verify. Starting and stopping "
-        "require separate permission."
-    ),
-)
 CONFIG_TOOLS = [setup_status, config_get, config_prepare, tunnels_prepare, config_apply, config_cancel]
-for tool in CONFIG_TOOLS:
-    mcp.tool()(tool)
+
+
+def registered_tools():
+    from tnlx.interfaces import mcp_policy
+
+    level = mcp_policy.capabilities()
+    names = []
+    if level != "off":
+        names.extend(("setup_status", "config_get", "ssh_diagnose_local", "tunnels_status"))
+    if level in ("read", "operate", "manage"):
+        names.append("tunnels_list")
+    if level in ("operate", "manage"):
+        names.extend(("tunnel_up", "tunnel_down"))
+    if level == "manage":
+        names.extend(("config_prepare", "tunnels_prepare", "config_apply", "config_cancel"))
+    return {name: getattr(mcp_policy, name) for name in names}
+
+
+def create_server():
+    server = FastMCP(
+        "tnlx",
+        instructions=(
+            "Use setup_status and ssh_diagnose_local for local diagnosis. "
+            "Never ask for key contents, passwords or passphrases. "
+            "When interactive tools are available, follow their local approval prompt."
+        ),
+    )
+    for name, tool in registered_tools().items():
+        server.tool(name=name)(tool)
+    return server
 
 
 def _invoke(fn, **kwargs: Any) -> dict:
@@ -84,7 +94,6 @@ def _lifecycle_result(result: tunnel_commands.CommandResult) -> dict:
 # ---------------------------------------------------------------------------
 # Inspection tools
 # ---------------------------------------------------------------------------
-@mcp.tool()
 def tunnels_list(
     group: str | None = None,
     service: str | None = None,
@@ -109,7 +118,6 @@ def tunnels_list(
     )
 
 
-@mcp.tool()
 def tunnels_status(
     group: str | None = None,
     service: str | None = None,
@@ -124,7 +132,6 @@ def tunnels_status(
     return _lifecycle_result(tunnel_commands.status(csv_file(file), group, service))
 
 
-@mcp.tool()
 def tunnel_which(port: int, file: str | None = None) -> dict:
     """Reverse lookup: which configured tunnel uses this local port.
 
@@ -138,7 +145,6 @@ def tunnel_which(port: int, file: str | None = None) -> dict:
     )
 
 
-@mcp.tool()
 def tunnel_check(target: str, file: str | None = None) -> dict:
     """TCP-probe the local port of a configured tunnel and report latency.
 
@@ -155,7 +161,6 @@ def tunnel_check(target: str, file: str | None = None) -> dict:
 # ---------------------------------------------------------------------------
 # Lifecycle tools
 # ---------------------------------------------------------------------------
-@mcp.tool()
 def tunnel_up(target: str, file: str | None = None) -> dict:
     """Start a tunnel (idempotent). Returns the action per matched tunnel.
 
@@ -170,7 +175,6 @@ def tunnel_up(target: str, file: str | None = None) -> dict:
     )
 
 
-@mcp.tool()
 def tunnel_down(target: str, file: str | None = None) -> dict:
     """Stop an owned tunnel. Idempotent."""
     return _lifecycle_result(
@@ -183,7 +187,6 @@ def tunnel_down(target: str, file: str | None = None) -> dict:
 # ---------------------------------------------------------------------------
 # Diagnostics
 # ---------------------------------------------------------------------------
-@mcp.tool()
 def tunnels_doctor(file: str | None = None) -> dict:
     """Run structured diagnostic checks (ssh binary/host, key, csv, ports).
 
@@ -199,7 +202,6 @@ def tunnels_doctor(file: str | None = None) -> dict:
 # ---------------------------------------------------------------------------
 # Configuration tools (write side)
 # ---------------------------------------------------------------------------
-@mcp.tool()
 def tunnel_add(
     target: str, local_port: int, remote: str, shared: bool = False, file: str | None = None
 ) -> dict:
@@ -215,14 +217,12 @@ def tunnel_add(
     return mcp_config.change_row("add", target, shared, file, local_port, remote)
 
 
-@mcp.tool()
 def tunnel_remove(target: str, shared: bool = False, file: str | None = None) -> dict:
     """Remove a tunnel row from the per-user overlay (default) or the shared
     CSV (shared=True). No-op if the row is absent."""
     return mcp_config.change_row("remove", target, shared, file)
 
 
-@mcp.tool()
 def tunnels_pull(url: str | None = None, file: str | None = None) -> dict:
     """Sync the shared CSV from a URL (or shared_csv_url in app_config).
 
@@ -235,7 +235,6 @@ def tunnels_pull(url: str | None = None, file: str | None = None) -> dict:
 # ---------------------------------------------------------------------------
 # apex config validator (CLI-only until now — this is the LLM-shaped one)
 # ---------------------------------------------------------------------------
-@mcp.tool()
 def apex_lint(files: list[str], file_type: str | None = None, cross: bool = True) -> dict:
     """Statically validate apex config JSONs (network / commercial offer /
     technical parameters / action list) offline — no VM, no MinIO, no publish.
@@ -286,7 +285,7 @@ def main() -> None:
     """Stdio entrypoint for the `tnlx-mcp` console script."""
     if profile := os.getenv("TNLX_MCP_PROFILE"):
         app_config.CONFIG_PATH = Path(profile).expanduser().resolve() / "app_config.json"
-    mcp.run()
+    create_server().run()
 
 
 if __name__ == "__main__":

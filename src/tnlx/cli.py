@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Interface de linha de comandos — subcomandos modernos + retro-compatibilidade.
+"""TN-LX command line interface and legacy entry points.
 
     tnlx list [--json] [-g GROUP] [-n NAME]
     tnlx status [--json] [-g GROUP] [-n NAME]
@@ -28,7 +28,9 @@ from typing import List, Optional
 
 from tnlx import state
 from tnlx.infrastructure.profile_store import load_app_config
+from tnlx.infrastructure.https_io import valid_https_url
 from tnlx.constants import CSV_DEFAULT
+from tnlx.domain.errors import RequestError
 from tnlx.infrastructure.csv_catalog import (
     default_local_overlay_path,
     load_document_rows,
@@ -48,7 +50,7 @@ from tnlx.interfaces.tunnel_commands import (
 
 # urlopen wrapped in a module-level alias so tests can monkeypatch it.
 def _urlopen(url: str, timeout: float = 10.0):
-    from urllib.request import urlopen as _real_urlopen
+    from tnlx.infrastructure.https_io import open_https as _real_urlopen
     return _real_urlopen(url, timeout=timeout)
 
 
@@ -270,7 +272,7 @@ def cmd_check(args: argparse.Namespace) -> None:
 def cmd_doctor(args: argparse.Namespace) -> None:
     from tnlx import doctor
 
-    findings = doctor.run_checks(args.file)
+    findings = doctor.run_checks(args.file, verify_host=getattr(args, 'verify_host', False))
 
     if args.json_output:
         json.dump(findings, sys.stdout)
@@ -303,18 +305,24 @@ def cmd_pull(args: argparse.Namespace) -> None:
             print(payload["message"], file=sys.stderr)
         sys.exit(EXIT_CONFIG)
 
+    from tnlx.infrastructure.local_files import MAX, atomic
+
+    if not valid_https_url(url):
+        _emit_error(args, {"error": "url", "message": "Source must use HTTPS."}, EXIT_CONFIG)
+        return
     shared = Path(args.file or CSV_DEFAULT)
-    from urllib.error import HTTPError, URLError
     try:
         with _urlopen(url, timeout=10.0) as resp:
-            body = resp.read()
-    except (HTTPError, URLError, OSError) as exc:
-        payload = {"error": "network", "message": str(exc), "url": url}
-        if args.json_output:
-            json.dump(payload, sys.stdout)
-        else:
-            print(f"Network error: {exc}", file=sys.stderr)
-        sys.exit(EXIT_SSH_FAIL)
+            body = resp.read(MAX + 1)
+    except OSError:
+        _emit_error(args, {"error": "network", "message": "Could not download CSV."}, EXIT_SSH_FAIL)
+        return
+    if len(body) > MAX:
+        _emit_error(args, {"error": "limit", "message": "CSV exceeds the size limit."}, EXIT_CONFIG)
+        return
+    if shared.is_symlink() or shared.with_suffix(shared.suffix + ".bak").is_symlink():
+        _emit_error(args, {"error": "write", "message": "Source must be a local file."}, EXIT_CONFIG)
+        return
 
     # Sanity-check the body by writing to a temp file and parsing it.
     import tempfile
@@ -338,7 +346,6 @@ def cmd_pull(args: argparse.Namespace) -> None:
                 or row_validation_err
                 or "no valid tunnel rows in response"
             ),
-            "url": url,
         }
         if args.json_output:
             json.dump(payload, sys.stdout)
@@ -348,15 +355,20 @@ def cmd_pull(args: argparse.Namespace) -> None:
 
     # All good — promote: back up the existing file, then swap in the new one.
     backup_path: Optional[Path] = None
-    if shared.exists():
-        backup_path = shared.with_suffix(shared.suffix + ".bak")
-        backup_path.write_bytes(shared.read_bytes())
-    shared.write_bytes(body)
-    tmp_path.unlink(missing_ok=True)
+    try:
+        if shared.exists():
+            backup_path = shared.with_suffix(shared.suffix + ".bak")
+            atomic(backup_path, shared.read_bytes())
+        atomic(shared, body)
+    except (OSError, RequestError):
+        _emit_error(args, {"error": "write", "message": "Could not update CSV."}, EXIT_CONFIG)
+        return
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
     payload = {
         "action": "pulled",
-        "from": url,
+        "from": "https",
         "rows": len([r for r in rows if not r.get("_separator")]),
         "file": str(shared),
     }
@@ -366,7 +378,7 @@ def cmd_pull(args: argparse.Namespace) -> None:
     if args.json_output:
         json.dump(payload, sys.stdout)
     else:
-        print(f"Pulled {payload['rows']} tunnel(s) from {url} -> {shared}")
+        print(f"Pulled {payload['rows']} tunnel(s) via HTTPS -> {shared}")
         if backup_path is not None:
             print(f"  previous file backed up to {backup_path}")
 
@@ -687,10 +699,8 @@ def cmd_apex_lint(args: argparse.Namespace) -> None:
 def cmd_web(args: argparse.Namespace) -> None:
     """Serve the local web UI via uvicorn."""
     host = args.host
-    if (host not in ("127.0.0.1", "localhost", "::1")
-            and not getattr(args, "allow_remote", False)):
-        msg = (f"refusing to bind the web UI to non-loopback host {host!r} "
-               "without --allow-remote (the UI has no authentication)")
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        msg = f"refusing to bind the web UI to non-loopback host {host!r}"
         if args.json_output:
             json.dump({"error": "bind_refused", "host": host, "message": msg},
                       sys.stdout)
@@ -722,7 +732,8 @@ def cmd_web(args: argparse.Namespace) -> None:
         sys.stdout.flush()
     else:
         print(f"tnlx web -> http://{args.host}:{args.port}/")
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    bind_host = "127.0.0.1" if host == "localhost" else host
+    uvicorn.run(app, host=bind_host, port=args.port, log_level="warning", proxy_headers=False)
 
 
 # ---------------------------------------------------------------------------
@@ -863,6 +874,7 @@ Common flags: --json (LLM-friendly output), -f FILE (CSV path)
 
     p_doctor = sub.add_parser("doctor", help="Run diagnostic checks")
     _add_common_args(p_doctor, with_filters=False)
+    p_doctor.add_argument("--verify-host", action="store_true", help="Test SSH authentication to the configured host")
     p_doctor.set_defaults(func=cmd_doctor)
 
     p_pull = sub.add_parser(
@@ -959,7 +971,7 @@ Common flags: --json (LLM-friendly output), -f FILE (CSV path)
     p_web.add_argument("--port", type=int, default=18080)
     p_web.add_argument(
         "--allow-remote", action="store_true",
-        help="Permit binding to a non-loopback --host (no auth; use with care)")
+        help=argparse.SUPPRESS)
     p_web.set_defaults(func=cmd_web)
 
     p_apexlint = sub.add_parser(

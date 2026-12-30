@@ -1,3 +1,4 @@
+import { t, previewText } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { Cloud, ShieldCheck } from "lucide-react";
 import { describe, type Snapshot } from "./engine";
@@ -32,14 +33,14 @@ type Props = {
   apply: (next: Snapshot) => void;
   exclusive: (fn: () => Promise<void>) => Promise<void>;
 };
-const warnings: Record<string, string> = {
+const warnings = (): Record<string, string> => ({
   sync_missing:
-    "Não encontrei catalogo.tnlx. Verifica a pasta e a sincronização do OneDrive.",
+    t("Could not find catalogo.tnlx. Check the folder and OneDrive sync."),
   sync_signature:
-    "A assinatura ou a chave mudou. Confirma a origem com o responsável pelo catálogo.",
+    t("The signature or key changed. Verify the source with the catalog owner."),
   sync_version:
-    "Versão antiga ou reutilizada. Confirma a versão com o responsável pelo catálogo.",
-};
+    t("Old or reused version. Check with the catalog owner."),
+});
 
 export function PrivateCatalog({
   settings,
@@ -86,7 +87,7 @@ export function PrivateCatalog({
     } catch (e) {
       if (sequence.current !== id || e === "cancelled") return;
       if (action === "setup") setView({ok:true,connected:false});
-      setError(warnings[String(e)] || describe(e));
+      setError(warnings()[String(e)] || describe(e));
     } finally {
       if (sequence.current === id) working.current = false;
     }
@@ -112,51 +113,49 @@ export function PrivateCatalog({
     return (
       <section
         className="message private-discovery"
-        aria-label="Catálogos do OneDrive"
+        aria-label={t("OneDrive catalogs")}
       >
         <div className="discovery-heading">
           <Cloud size={20} aria-hidden />
           <strong role="status">
             {view.offers.length === 1
-              ? "Catálogo privado encontrado no OneDrive"
-              : "Escolhe o catálogo do OneDrive"}
+              ? t("Private catalog found in OneDrive")
+              : t("Choose a OneDrive catalog")}
           </strong>
           {!settings && (
             <button type="button" disabled={busy} onClick={defer}>
-              Mais tarde
+              {t("Later")}
             </button>
           )}
         </div>
         <p>
-          Confirma a impressão digital com o responsável por outro canal antes
-          de confiar na chave. Só os novos túneis serão adicionados. As ligações
-          ficam como estão.
+          {t("Verify the fingerprint with the owner through a separate channel before trusting this key. Only new tunnels will be added. Active connections stay open.")}
         </p>
         {view.offers.map((offer) => (
           <div className="discovery-option" key={offer.token}>
             <div>
-              <strong>{offer.label}</strong> · versão {offer.version}
+              <strong>{offer.label}</strong> {t("· version")} {offer.version}
               <div>
-                {offer.changes.length} novos · {offer.existing} repetidos ·{" "}
-                {offer.conflicts.length} conflitos
+                {offer.changes.length} {t("new ·")} {offer.existing} {t("duplicates ·")}{" "}
+                {offer.conflicts.length} {t("conflicts")}
               </div>
               SHA-256 <code>{offer.fingerprint}</code>
               {(offer.changes.length > 0 || offer.conflicts.length > 0) && (
                 <details>
-                  <summary>Ver alterações</summary>
+                  <summary>{t("View changes")}</summary>
                   {offer.changes.length > 0 && (
                     <ul>
                       {offer.changes.map((row, i) => (
-                        <li key={i}>{row}</li>
+                        <li key={i}>{previewText(row)}</li>
                       ))}
                     </ul>
                   )}
                   {offer.conflicts.length > 0 && (
                     <>
-                      <strong>Ignorados por conflito</strong>
+                      <strong>{t("Skipped due to conflicts")}</strong>
                       <ul>
                         {offer.conflicts.map((row, i) => (
-                          <li key={i}>{row}</li>
+                          <li key={i}>{previewText(row)}</li>
                         ))}
                       </ul>
                     </>
@@ -171,16 +170,16 @@ export function PrivateCatalog({
               onClick={() => void exclusive(() => send("setup", offer.token))}
             >
               {offer.changes.length === 0
-                ? "Configurar catálogo"
+                ? t("Set up catalog")
                 : offer.changes.length === 1
-                ? "Configurar e adicionar 1 túnel"
-                : "Configurar e adicionar " + offer.changes.length + " túneis"}
+                ? t("Set up and add 1 tunnel")
+                : t("Set up and add ") + offer.changes.length + t(" tunnels")}
             </button>
           </div>
         ))}
         {settings && (
           <button type="button" disabled={busy} onClick={act("pick")}>
-            Escolher outra pasta
+            {t("Choose another folder")}
           </button>
         )}
       </section>
@@ -191,20 +190,19 @@ export function PrivateCatalog({
   return (
     <section
       className="message update-notice private-sync"
-      aria-label="Catálogo privado"
+      aria-label={t("Private catalog")}
     >
       {view?.candidate ? <ShieldCheck size={22} /> : <Cloud size={22} />}
       <div role="status">
         <strong>
-          Catálogo privado{view?.version ? " · versão " + view.version : ""}
+          {t("Private catalog")}{view?.version ? t(" · version ") + view.version : ""}
         </strong>
         {error ? (
-          <p>{error} A lista local continua disponível.</p>
+          <p>{t(error)} {t("Your local list is still available.")}</p>
         ) : view?.candidate ? (
           <>
             <p>
-              Compara esta impressão digital com a que recebeste do responsável
-              por um canal separado. Só confirma se coincidirem.
+              {t("Compare this fingerprint with the one you received from the owner through a separate channel. Confirm only if they match.")}
             </p>
             <code>{view.fingerprint}</code>
           </>
@@ -213,22 +211,22 @@ export function PrivateCatalog({
             {count || conflicts ? (
               <>
                 <p>
-                  {count} novos · {view.existing} repetidos · {conflicts}{" "}
-                  conflitos. Só serão adicionados os novos.
+                  {count} {t("new ·")} {view.existing} {t("duplicates ·")} {conflicts}{" "}
+                  {t("conflicts. Only new tunnels will be added.")}
                 </p>
                 <details>
-                  <summary>Ver alterações</summary>
+                  <summary>{t("View changes")}</summary>
                   <ul>
                     {view.changes?.map((row, i) => (
-                      <li key={i}>{row}</li>
+                      <li key={i}>{previewText(row)}</li>
                     ))}
                   </ul>
                   {conflicts > 0 && (
                     <>
-                      <strong>Ignorados por conflito</strong>
+                      <strong>{t("Skipped due to conflicts")}</strong>
                       <ul>
                         {view.conflicts?.map((row, i) => (
-                          <li key={i}>{row}</li>
+                          <li key={i}>{previewText(row)}</li>
                         ))}
                       </ul>
                     </>
@@ -237,45 +235,42 @@ export function PrivateCatalog({
               </>
             ) : (
               <p>
-                Versão verificada. A pasta é consultada a cada minuto com a
-                lista de túneis aberta.
+                {t("Version verified. TN-LX checks the folder every minute while the tunnel list is open.")}
               </p>
             )}
             {settings && (
               <details>
-                <summary>Chave de confiança</summary>
+                <summary>{t("Trusted key")}</summary>
                 <code>{view.fingerprint}</code>
               </details>
             )}
           </>
         ) : (
           <p>
-            Escolhe a pasta local que contém catalogo.tnlx. Se a pasta estiver
-            apenas na web, confirma a sincronização do OneDrive. A ligação é
-            guardada para este perfil e CSV.
+            {t("Choose the local folder containing catalogo.tnlx. If you only see it online, check OneDrive sync. The link applies to this profile and CSV.")}
           </p>
         )}
       </div>
       {settings &&
         (view?.connected || (error && !view?.candidate && !view)) && (
           <button type="button" disabled={busy} onClick={act("disconnect")}>
-            Desligar sincronização
+            {t("Disconnect sync")}
           </button>
         )}
       {settings && view && !view.connected && !view.candidate && (
         <button type="button" disabled={busy} onClick={act("status")}>
-          Procurar no OneDrive
+          {t("Search OneDrive")}
         </button>
       )}
       {settings && view && !view.connected && !view.candidate && (
         <button type="button" disabled={busy} onClick={act("pick")}>
-          Escolher pasta
+          {t("Choose folder")}
         </button>
       )}
       {settings && view?.candidate && (
         <>
           <button type="button" disabled={busy} onClick={act("status")}>
-            Cancelar ligação
+            {t("Cancel connection")}
           </button>
           {!error && (
             <button
@@ -284,22 +279,22 @@ export function PrivateCatalog({
               disabled={busy}
               onClick={act("connect")}
             >
-              Confirmar chave
+              {t("Confirm key")}
             </button>
           )}
         </>
       )}
       {settings && view?.connected && (
         <button type="button" disabled={busy} onClick={act("check")}>
-          Verificar agora
+          {t("Check now")}
         </button>
       )}
       {!settings && error && (
-        <button type="button" disabled={busy} onClick={act("status")}>Tentar novamente</button>
+        <button type="button" disabled={busy} onClick={act("status")}>{t("Retry")}</button>
       )}
       {!settings && (
         <button type="button" disabled={busy} onClick={defer}>
-          Mais tarde
+          {t("Later")}
         </button>
       )}
       {!error && count > 0 && view?.token && (
@@ -309,7 +304,7 @@ export function PrivateCatalog({
           disabled={busy}
           onClick={act("apply")}
         >
-          {count === 1 ? "Adicionar 1 túnel" : "Adicionar " + count + " túneis"}
+          {count === 1 ? t("Add 1 tunnel") : t("Add ") + count + t(" tunnels")}
         </button>
       )}
     </section>

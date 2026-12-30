@@ -1,3 +1,4 @@
+import { t, locale } from "./i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CloudDownload } from "lucide-react";
 import { Dialog } from "./TunnelActions";
@@ -105,7 +106,7 @@ type Props = { updates: Updates; busy: boolean };
 
 export function UpdateButton({ updates, busy }: Props) {
   if (!updates.version) return null;
-  const title = "Atualizar para a versão " + updates.version;
+  const title = t("Update to version ") + updates.version;
   return (
     <button
       className="brand-update"
@@ -114,13 +115,13 @@ export function UpdateButton({ updates, busy }: Props) {
       disabled={busy || updates.pending}
       onClick={updates.open}
     >
-      Update
+      {t("Update")}
     </button>
   );
 }
 
 const time = (seconds: number) =>
-  new Date(seconds * 1000).toLocaleTimeString("pt-PT", {
+  new Date(seconds * 1000).toLocaleTimeString(locale, {
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -134,26 +135,25 @@ export function UpdateSettings({
   return (
     <>
       <p className="advice">
-        Verificação automática a cada 15 minutos e ao voltar à aplicação, se
-        passaram pelo menos 5 minutos desde a última consulta.
+        {t("Checks every 15 minutes and when you return after at least 5 minutes since the last check.")}
       </p>
       {status?.lastCheck != null && (
         <p className="update-times">
-          <span>Última verificação às {time(status.lastCheck)}</span>
+          <span>{t("Last checked at")} {time(status.lastCheck)}</span>
           {status.nextCheck != null && (
-            <span>Próxima verificação às {time(status.nextCheck)}</span>
+            <span>{t("Next check at")} {time(status.nextCheck)}</span>
           )}
         </p>
       )}
       <div role="status">
         {checking
-          ? "A verificar a assinatura e a versão…"
+          ? t("Checking signature and version…")
           : status?.failed
-          ? "Não foi possível verificar a versão mais recente. Tenta novamente."
+          ? t("Could not check the latest release. Try again.")
           : !version && status?.lastCheck
-          ? "A aplicação está atualizada."
+          ? t("Up to date.")
           : null}
-        {version && <p>Versão {version} verificada e pronta a instalar.</p>}
+        {version && <p>{t("Version")} {version} {t("verified and ready to install.")}</p>}
       </div>
       <div className="update-controls">
         <button
@@ -162,7 +162,7 @@ export function UpdateSettings({
           disabled={busy || checking}
           onClick={updates.check}
         >
-          Verificar versão
+          {t("Check version")}
         </button>
         {version && (
           <button
@@ -174,7 +174,7 @@ export function UpdateSettings({
               updates.open();
             }}
           >
-            Atualizar agora
+            {t("Update now")}
           </button>
         )}
       </div>
@@ -193,27 +193,25 @@ export function UpdateNotice({
   if (updates.confirming)
     return (
       <Dialog
-        title={"Atualizar para TN-LX " + version}
+        title={t("Update to TN-LX ") + version}
         close={updates.close}
-        action={pending ? "A reiniciar" : "Confirmar reinício"}
+        action={pending ? t("Restarting") : t("Confirm restart")}
         onAction={updates.restart}
         disabled={busy || pending}
       >
         {!!active && (
           <p className="warning">
             {active === 1
-              ? "Há 1 túnel ativo."
-              : "Há " + active + " túneis ativos."}
+              ? t("1 tunnel is active.")
+              : t("There are ") + active + t(" active tunnels.")}
           </p>
         )}
         <p>
-          A sessão vai reiniciar num novo separador. Guarda o trabalho antes de
-          continuar.
+          {t("The session will restart in a new tab. Save your work before continuing.")}
         </p>
         {updates.failed && (
           <p role="alert">
-            Não foi possível confirmar o reinício. Volta a verificar a versão ou
-            abre a aplicação pelo lançador.
+            {t("Could not confirm restart. Check the version again or reopen with the launcher.")}
           </p>
         )}
       </Dialog>
@@ -222,18 +220,18 @@ export function UpdateNotice({
   return (
     <section
       className="message update-notice"
-      aria-label="Atualização disponível"
+      aria-label={t("Update available")}
     >
       <CloudDownload size={22} aria-hidden />
       <div role="status">
-        <strong>TN-LX {version} disponível</strong>
+        <strong>TN-LX {version} {t("available")}</strong>
         <div>
-          Atualização verificada. Podes instalá-la agora ou na próxima abertura.
+          {t("Update verified. Install now or at next launch.")}
         </div>
       </div>
-      <button onClick={updates.defer}>Mais tarde</button>
+      <button onClick={updates.defer}>{t("Later")}</button>
       <button className="metal" disabled={busy} onClick={updates.open}>
-        Atualizar agora
+        {t("Update now")}
       </button>
     </section>
   );

@@ -1,298 +1,361 @@
 <div align="center">
 
-<img src="desktop/src-tauri/icons/icon.png" width="82" alt="Logótipo do TN-LX">
+<img src="desktop/src-tauri/icons/icon.png" width="76" alt="TN-LX logo">
 
 # TN-LX
 
-**Túneis SSH no teu computador, com uma interface local, uma CLI e ferramentas para assistentes de IA.**
+**Manage SSH tunnels by service and environment.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.4-2563eb?style=flat-square)](pyproject.toml)
-[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-0f766e?style=flat-square)](LICENSE)
-[![Mantido por João Silva](https://img.shields.io/badge/mantido_por-Jo%C3%A3o_Silva-172554?style=flat-square&logo=github)](https://github.com/joaomarcosjmos)
-[![MCP](https://img.shields.io/badge/MCP-17_ferramentas-6d28d9?style=flat-square)](#assistentes-e-mcp)
+Connect from the desktop, automate with the CLI, or give an MCP assistant limited access to your local profile.
 
-[**Começar**](#primeiro-arranque) · [**Configurar SSH**](#configuração-ssh) · [**Ligar um assistente**](#assistentes-e-mcp) · [**Arquitetura**](#arquitetura) · [**Resolver problemas**](#resolver-problemas)
+[![Version 1.6.0](https://img.shields.io/badge/version-1.6.0-2563eb?style=flat-square)](pyproject.toml)
+[![Windows and macOS](https://img.shields.io/badge/portable-Windows%20%7C%20macOS-334155?style=flat-square)](#quick-start)
+[![MCP access levels](https://img.shields.io/badge/MCP-5%20access%20levels-6d28d9?style=flat-square)](#mcp-permissions)
+[![MIT license](https://img.shields.io/badge/license-MIT-0f766e?style=flat-square)](LICENSE)
+[![Maintained by João Silva](https://img.shields.io/badge/maintainer-Jo%C3%A3o%20Silva-172554?style=flat-square&logo=github)](https://github.com/joaomarcosjmos)
+
+[**Download**](https://github.com/joaomarcosjmos/tnlx/releases/latest) · [Quick start](#quick-start) · [SSH setup](#ssh-setup) · [Catalogs](#catalogs) · [MCP](#mcp-permissions) · [CLI](#command-line) · [Architecture](#architecture) · [Troubleshooting](#troubleshooting)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="desktop/preview-dark.png">
-  <img src="desktop/preview-light.png" alt="Painel do TN-LX com os ambientes LAB e TEST, três túneis ativos, quatro inativos e um conflito de porta" width="100%">
+  <img src="desktop/preview-light.png" width="100%" alt="TN-LX dashboard with eight example tunnels across four environments. Three are active, four are inactive and one has a port conflict.">
 </picture>
 
-<sub>Interface com dados simulados · <a href="desktop/preview-light.png">Tema claro</a> · <a href="desktop/preview-dark.png">Tema escuro</a></sub>
+<sub>Sample catalog · <a href="desktop/preview-light.png">Light theme</a> · <a href="desktop/preview-dark.png">Midnight theme</a></sub>
 
 </div>
 
-## Primeiro arranque
+## Quick start
 
-O TN-LX dá um nome a cada ligação. Em vez de memorizar as portas de vários ambientes, procura **LAB / PostgreSQL**, clica em **Ligar** e usa a porta local no teu cliente de base de dados. Podes acompanhar a mesma ligação no terminal ou através de um assistente.
+If you want to connect a database client to a service behind an SSH server, TN-LX keeps track of the local port, the destination and the SSH process. For example, connecting **LAB / PostgreSQL** makes the database available to your client at `127.0.0.1:15432`.
 
-Escolhe o teu sistema em [GitHub Releases](https://github.com/joaomarcosjmos/tnlx/releases). Os pacotes portáteis abrem a interface no navegador e guardam o perfil na tua conta de utilizador.
+### 1. Download and launch
 
-| Sistema | Pacote portátil | Depois de extrair o ZIP |
-| --- | --- | --- |
-| Windows x64 ou ARM64 | `TN-LX-Windows.zip` | Abre `Iniciar Windows.cmd`. O pacote inclui Python. |
-| macOS Intel ou Apple Silicon | `TN-LX-Mac.zip` | Abre `Iniciar Mac.command`. O primeiro arranque usa Internet para preparar o Python com o uv incluído. |
-| Linux | [Código-fonte](#desenvolvimento) | Compila a interface e executa o ficheiro `.pyz`. |
+Open [GitHub Releases](https://github.com/joaomarcosjmos/tnlx/releases) and download the ZIP for your computer under **Assets**. Extract the entire folder before opening the launcher. GitHub’s **Code** menu provides the source tree for [development](#development).
+
+| Platform | Release asset | Double-click | Runtime |
+| --- | --- | --- | --- |
+| Windows x64 or ARM64 | `TN-LX-Windows.zip` | `Start Windows.cmd` | Python is bundled. |
+| macOS Intel or Apple Silicon | `TN-LX-Mac.zip` | `Start Mac.command` | Bundled uv prepares Python in your account. The first launch needs internet access. |
+
+The portable app opens a local browser tab. Keep the terminal open while you work. If your device blocks the launcher, ask your IT team to review the package. On Linux, follow the [source setup](#development).
+
+**Interface language** · Open **Appearance** and choose **Language**. Automatic mode follows the browser or desktop webview language. English (US) is the fallback. You can switch instantly to English (US), Portuguese (Portugal), Portuguese (Brazil) or Spanish (Spain). Select **Automatic** to follow the system again.
+
+The portable launcher keeps this preference in your user data folder across port changes. The native app uses its own local storage. Neither changes SSH profiles, service names or catalog files. CLI commands, MCP identifiers and technical documentation remain in English.
+
+### 2. Open your profile
+
+- **First use** · Select **Create configuration** to start with an empty list. If your team gave you a CSV, select **Choose CSV**.
+- **Existing installation** · Keep your profile folder. If prompted, select **Choose profile** and locate the folder containing `app_config.json`.
+- **Team catalog** · If the app detects a signed catalog, [verify the source](#private-catalogs-on-onedrive) before importing it.
+
+### 3. Connect a service
+
+1. Open **Management** and select **SSH settings**. [Configure your SSH server](#ssh-setup), then select **Review changes** and **Confirm changes**.
+2. Select an existing service or choose **New tunnel**. Use **Local** to save a personal entry. The [example catalog](#catalogs) explains each field.
+3. Select **Connect**. Once the service is **Active**, click the port number to copy it. Use the link icon to choose a host and port, HTTP or HTTPS. The globe copies an HTTP URL.
+4. For databases and other TCP services, paste the address into your service client. For a web service, use **Open in browser** after connecting.
+5. Select **Disconnect** when finished. Independent SSH processes can continue running after **End session** or after you close the browser.
 
 > [!TIP]
-> O botão **Code** do GitHub descarrega o código-fonte. Para abrir a aplicação com dois cliques, escolhe o ZIP do teu sistema nos anexos da versão.
+> Use **Ctrl+K** or **⌘ K** to search, **F5** to reload, and **F1** for **Help and tour**. Select a status card to filter the list. Select it again to clear the filter.
 
-1. Extrai a pasta completa e abre o lançador. Mantém a janela do terminal aberta enquanto usas a interface.
-2. Escolhe **Criar configuração** para começar com uma lista vazia ou **Escolher CSV** para usar um catálogo autorizado. Os pacotes públicos não incluem destinos privados.
-3. Abre **Gestão**, entra em **Configuração SSH** e indica o servidor de passagem.
-4. Adiciona um serviço em **Novo túnel**, revê os valores e confirma. Seleciona **Ligar** quando quiseres iniciar a ligação.
-5. Clica no número para copiar a porta. Para serviços web, o globo copia `http://localhost:porta`. Para PostgreSQL ou Redis, usa o cliente do serviço com o endereço local e a porta indicada.
+## SSH setup
 
-Para terminar, desliga os túneis que já não precisas de usar e escolhe **Sair da sessão**. Um processo SSH independente pode continuar ativo depois de fechares a interface.
+You need OpenSSH, permission to use a bastion, and access to your organization’s network or VPN when required. A bastion is the SSH server that connects to the destination on your behalf.
 
-## Configuração SSH
+**Before connecting**, verify the bastion’s fingerprint with its administrator and follow your organization’s process to trust the server key in OpenSSH’s `known_hosts`. Separately, register your **public user key** with the server or your organization’s identity service.
 
-Precisas do cliente OpenSSH, de acesso autorizado ao servidor de passagem e, quando aplicável, da VPN da tua organização. O servidor de passagem é a máquina através da qual o SSH chega ao serviço de destino.
-
-| Se já usas… | Em **Configuração SSH** |
+| Your current setup | What to enter in **Management** under **SSH settings** |
 | --- | --- |
-| `ssh salto-lab` no terminal | Seleciona o alias detetado ou escreve `salto-lab`. |
-| `ssh ana@bastiao.example.test` | Introduz apenas `ana@bastiao.example.test`. |
-| Uma chave específica | Em **Chave SSH**, escolhe **Escolher ficheiro ao rever**. Seleciona a chave privada no teu computador. |
-| Uma chave protegida por frase-passe | Desbloqueia a chave no agente do sistema e ativa **Usar agente SSH**. A opção aplica-se ao perfil inteiro. |
-| Um bastião diferente por ambiente | Em **Servidores por grupo**, indica só as exceções. Os restantes grupos usam o servidor principal. |
+| You run `ssh lab-jump` | Select the detected alias or enter `lab-jump`. You can enter aliases from included SSH files manually. |
+| You run `ssh alex@bastion.example.test` | Enter `alex@bastion.example.test` in **SSH server**. |
+| You use a specific private key | Under **SSH key**, select **Choose file during review**. Choose the private key on this computer when prompted. |
+| Your key has a passphrase | Unlock it locally in your system agent. Enable **Use SSH agent** for the profile. |
+| Some environments use different servers | Expand **Servers by group** and set the exceptions. Other groups inherit the default server. |
 
-O TN-LX procura aliases simples em `~/.ssh/config`. Se o alias estiver num ficheiro incluído, podes escrevê-lo manualmente. A ligação automática usa `BatchMode` e não pede palavras-passe. O agente é opcional e o encaminhamento do agente está desativado.
+TN-LX uses OpenSSH in batch mode. It binds its local forwards to `127.0.0.1`, disables agent forwarding and requires a trusted server key. A changed server key stops the connection. Confirm the new fingerprint with the administrator before updating your trust settings.
 
 > [!IMPORTANT]
-> Confirma a impressão digital do servidor com a equipa responsável antes da primeira ligação. Se a identidade do servidor mudar, interrompe a tentativa e confirma a alteração. Nunca coloques chaves privadas, palavras-passe ou o endereço da sessão num chat ou numa issue.
+> Keep private keys and passphrases on your device. Treat the browser session URL as private. It contains a session credential.
 
-## Catálogo de túneis
+## Catalogs
 
-O CSV usa cinco campos separados por ponto e vírgula. Estes nomes são fictícios. Substitui os destinos pelos que o teu servidor SSH consegue alcançar.
+A catalog is a UTF-8 CSV with five fields separated by semicolons. The example uses fictional destinations. Replace them with services your bastion can reach.
 
 ```csv
-# grupo;servico;porta_local;ip_remoto;porta_remota
+# group;service;local_port;remote_ip;remote_port
 LAB;API;18080;api.example.test;8080
 LAB;PostgreSQL;15432;db.example.test;5432
 TEST;API;28080;api-test.example.test;8080
 ```
 
-Por exemplo, depois de ligares `LAB/PostgreSQL`, configura o cliente com o endereço `127.0.0.1` e a porta `15432`. O SSH encaminha a ligação para `db.example.test` na porta `5432`. A autenticação na base de dados continua a ser necessária.
+The pair **group + service** identifies a tunnel. Assign a unique local port to each connection you want to run at the same time. For the second row, OpenSSH forwards traffic from `127.0.0.1:15432` to `db.example.test:5432`. Sign in to PostgreSQL using your database credentials.
 
-| Ficheiro | Para que serve |
-| --- | --- |
-| `tuneis.csv` | Lista base. Ativa **Usar este CSV no arranque** para voltar a abrir uma lista escolhida. |
-| `tuneis.local.csv` | Alterações pessoais junto do CSV base. Para um catálogo chamado `equipa.csv`, usa `equipa.local.csv`. |
-| `app_config.json` | Preferências, servidor SSH, exceções por grupo e referência à chave. |
+### Choose the right operation
 
-Os lançadores usam `%APPDATA%\tnlx` no Windows e `~/Library/Application Support/tnlx` no macOS. Guarda os dados pessoais fora do repositório. Para alternar entre a interface e o assistente, usa a mesma pasta de perfil e o mesmo CSV em ambos.
-
-Em **Ajuda e tour**, escolhe **Atualizações e catálogo**. O novo tour da versão portátil explica em seis passos como verificar a versão, associar uma pasta do OneDrive, confirmar a chave e rever novos túneis. No fim, podes abrir a Gestão se já tiveres um perfil configurado.
-
-### Atualizar um catálogo existente
-
-Em **Gestão**, escolhe **Atualizar catálogo** e seleciona um CSV ou TXT em UTF-8, ou um ZIP com um único catálogo. Podes usar a lista completa ou apenas as linhas novas. O limite é de 512 KiB e 1000 túneis. O ficheiro é processado no computador.
-
-Revê os novos serviços, as entradas repetidas e os conflitos. **Aplicar atualização** acrescenta apenas os novos túneis à lista pessoal do CSV em uso. O CSV base, as preferências SSH e as ligações abertas ficam intactos. Se não houver novidades, fecha a prévia. Para corrigir uma porta ocupada ou um destino diferente, revê a entrada manualmente.
-
-### Catálogo privado sincronizado
-
-A partir da versão 1.4.2, a interface local para Windows e macOS procura `catalogo.tnlx` nas contas do OneDrive disponíveis no computador. Procura na raiz da conta, em `TN-LX/Catalogos`, em `Catalogos` e nos atalhos de primeiro nível com o nome do proprietário seguido de ` - Catalogos`. Não percorre a árvore inteira. A pasta precisa de estar sincronizada no computador. Uma partilha visível apenas no navegador não aparece no TN-LX.
-
-Se houver vários catálogos, escolhe a conta e a pasta pretendidas. Confere a impressão digital SHA-256 com o responsável por outro canal antes de confiar na chave. Abre **Ver alterações** e usa **Configurar e adicionar** para associar a pasta e importar os novos túneis. No primeiro arranque, o TN-LX cria o CSV base se necessário. Se os túneis já existirem, usa **Configurar catálogo**. Nenhuma ligação é iniciada.
-
-Também podes abrir **Gestão**, procurar **Catálogo privado** e selecionar **Escolher pasta** ou **Escolher outra pasta**. A associação é específica do perfil e do CSV. O ficheiro é assinado, mas o seu conteúdo é legível. Mantém a pasta restrita a pessoas autorizadas.
-
-A lista de túneis verifica o ficheiro ao abrir e a cada minuto. **Ver alterações** apresenta os novos serviços e conflitos. **Adicionar** grava apenas os novos na camada local. Os conflitos ficam por resolver. **Verificar agora** volta a analisar a versão, por exemplo após libertar uma porta. **Desligar sincronização** conserva os túneis importados. Se a pasta não estiver disponível, continua a usar a lista local. A sincronização depende do cliente OneDrive e das permissões da organização. Se não existir pasta sincronizada, usa a importação manual de CSV.
-
-Para preparar uma versão no ambiente de desenvolvimento, usa `python -m tnlx.private_catalog lista.csv 1 pasta-de-saida`. Fornece pela entrada padrão uma chave Ed25519 privada de 32 bytes em base64 a partir de um cofre. Usa uma chave exclusiva por catálogo e aumenta o número inteiro a cada publicação. Guarda a chave fora da pasta sincronizada. Distribui apenas `catalogo.tnlx` pela pasta privada e confirma a impressão digital por outro canal. A assinatura protege a integridade e a origem. A aplicação recusa versões antigas ou reutilizadas com outro conteúdo.
-
-## Assistentes e MCP
-
-O **Model Context Protocol (MCP)** permite que um cliente de IA consulte o TN-LX e execute operações através de ferramentas locais. O modelo interpreta o pedido, o cliente inicia o servidor por `stdio` e o TN-LX executa a ferramenta. A interface funciona também sem uma LLM.
-
-### Ligar o cliente
-
-1. Abre o TN-LX normalmente e confirma que o catálogo está correto.
-2. Na pasta **Assistentes** do ZIP, abre `Preparar MCP Windows.cmd` ou `Preparar MCP Mac.command`.
-3. O terminal indica onde ficaram os exemplos com os caminhos do teu computador. Integra a entrada `tnlx` no ficheiro do cliente, preservando as outras entradas.
-4. Reinicia o cliente e confirma que o servidor `tnlx` está disponível. Começa por pedir `setup_status` sem listar aliases.
-5. Mantém a interface aberta. As alterações aparecem na atualização seguinte ou ao clicar em **Recarregar**.
-
-| Cliente | Exemplo gerado | Entrada |
+| Goal | Action in **Management** | Effect |
 | --- | --- | --- |
-| Claude Code e Cursor | `mcp.json` | `mcpServers.tnlx` |
-| VS Code | `vscode.json` | `servers.tnlx` |
-| Clientes com configuração TOML | `mcp.toml` | `[mcp_servers.tnlx]` |
+| Use a different list | **Open CSV** | Switches the current session to that file. To remember it, open **SSH settings**, expand **Startup and refresh settings** and select **Use this CSV at startup**. |
+| Refresh an edited file | **Reload CSV** | Reads the file again and keeps existing connections open. |
+| Add one service | **New tunnel** | Saves a personal or shared entry after review. |
+| Merge a team update | **Update catalog** | Previews additions, duplicates and conflicts. **Apply update** adds only new entries to your local overlay. |
+| Replace one layer | **Import JSON** | Replaces the selected file after review. Check removals and the destination before confirming. |
+| Recover a previous file | **Restore backup** | Reviews the last available `.bak` copy before restoring it. |
+
+**Update catalog** accepts a UTF-8 CSV or TXT file, or a ZIP containing one catalog. The limit is 512 KiB and 1,000 tunnels. Existing entries take precedence. Review skipped conflicts manually. Remote CSV sync and monitoring webhooks require HTTPS.
 
 <details>
-<summary><strong>Configurar manualmente ou validar o servidor</strong></summary>
+<summary><strong>JSON example and profile locations</strong></summary>
 
-Com o ambiente Python do [guia de desenvolvimento](#desenvolvimento) ativo e o pacote instalado com a opção `mcp`, o executável `tnlx-mcp` fica disponível. Se o cliente não herdar o ambiente, usa o caminho absoluto do executável em `command`.
+**Import JSON** accepts one object or an array. Legacy Portuguese field names are supported.
 
 ```json
-{
-  "mcpServers": {
-    "tnlx": {
-      "command": "tnlx-mcp",
-      "args": [],
-      "env": {
-        "TNLX_MCP_BLOCK_GROUPS": "PRE,PROD"
-      }
-    }
+[
+  {
+    "group": "LAB",
+    "service": "PostgreSQL",
+    "local_port": 15432,
+    "remote_ip": "db.example.test",
+    "remote_port": 5432
   }
-}
+]
 ```
 
-Para gerar a configuração com o executável Python e a localização do pacote, executa estes comandos a partir da raiz do projeto depois de compilar. Podes trocar `json` por `vscode` ou `toml`.
+| Platform | Default user profile |
+| --- | --- |
+| Windows | `%APPDATA%\tnlx` |
+| macOS | `~/Library/Application Support/tnlx` |
+| Linux | `$XDG_CONFIG_HOME/tnlx` or `~/.config/tnlx` |
+
+The profile stores preferences, SSH references and MCP permissions in `app_config.json`. The default base catalog is `tuneis.csv`. A personal overlay sits next to its base file, so `team.csv` uses `team.local.csv`. Personal rows take precedence for the same group and service. Keep both files in a location appropriate for their contents.
+
+</details>
+
+### Private catalogs on OneDrive
+
+1. Sync the authorized folder to your computer. Confirm that `catalogo.tnlx` appears in File Explorer or Finder. A browser-only share requires a local copy or a manual CSV update.
+2. In **Management**, open **Private catalog**. Select **Search OneDrive** or **Choose folder**. Check the account and folder if several catalogs appear.
+3. Compare the SHA-256 fingerprint with the catalog owner through a separate channel. If it matches, select **View changes** and **Set up and add**. If all entries already exist, choose **Set up catalog**. For a manually selected folder, use **Confirm key**.
+4. While the list is open, TN-LX checks the file every minute. Select **Check now** to refresh immediately. Choose **View changes** and **Add** to import new entries. Connections start only when requested.
+
+Each subscription belongs to a profile and CSV. **Disconnect sync** keeps previously imported tunnels. A signature verifies the source and integrity of the catalog. Its contents remain readable, so restrict folder access to authorized users.
+
+<details>
+<summary><strong>Discovery paths and publishing a team catalog</strong></summary>
+
+The portable app checks the OneDrive root, `TN-LX/Catalogos`, `Catalogos` and recognized first-level shared shortcuts such as `Owner - Catalogos`. Use **Choose folder** for other layouts.
+
+From a [development environment](#development), supply a dedicated 32-byte Ed25519 private key encoded as Base64 through protected standard input from a secret manager.
+
+```sh
+python -m tnlx.private_catalog team.csv 1 output
+```
+
+Increment the integer version for each publication. Distribute only `output/catalogo.tnlx` in the restricted folder. Keep the signing key outside the synced folder and separate from the application release key. Share the printed fingerprint through another channel.
+
+</details>
+
+## MCP permissions
+
+The Model Context Protocol (MCP) lets an assistant use TN-LX tools over local standard input and output. You can keep the dashboard open to see connection changes.
+
+### Connect a client
+
+1. Open TN-LX and confirm the selected profile and startup CSV.
+2. Open **Assistants** in the extracted ZIP. Run `Set up MCP Windows.cmd` or `Set up MCP Mac.command`.
+3. The terminal prints the folder containing your generated examples. Merge the `tnlx` entry into your client configuration, keeping existing servers.
+4. Restart the client and confirm that it lists the `tnlx` server. Try the diagnostic request below.
+
+| Client | Generated file | Entry to copy |
+| --- | --- | --- |
+| Claude Code or Cursor | `mcp.json` | `mcpServers.tnlx` |
+| VS Code | `vscode.json` | `servers.tnlx` |
+| Clients using TOML | `mcp.toml` | `[mcp_servers.tnlx]` |
+
+> Use the TN-LX MCP tools to run `setup_status` and `ssh_diagnose_local`. Tell me what I need to configure. Keep the check local, leave tunnels disconnected and never ask for key contents or passphrases.
+
+### Set access by environment
+
+In **Management**, choose **MCP permissions**. Select a level for each environment, then choose **Review changes** and **Confirm changes**. Reconnect your MCP client to refresh its tool list.
+
+| Level | What the assistant can do |
+| --- | --- |
+| **Disabled** | The environment is excluded from MCP tools and totals. |
+| **Diagnostics** | Check local SSH setup and view aggregate counts. This is the default for a fresh installation. |
+| **Read only** | Also see service names and connection states. |
+| **Operate** | Also connect and disconnect tunnels with local approval. |
+| **Manage** | Also propose changes to SSH settings and the local catalog. Saving requires local approval. |
+
+<p align="center">
+  <img src="desktop/preview-mcp.png" width="920" alt="MCP permissions example with Manage for LAB, Operate for TEST, Read only for STAGE and Disabled for PROD">
+</p>
+
+The screenshot shows one possible policy. Once you save a policy, newly discovered groups start disabled. Previously configured groups remain editable when you switch catalogs. To turn off MCP tools for the entire profile, disable every group.
+
+Access reductions apply on the next request and when a pending action returns from local approval. Global SSH changes require **Manage** for all affected groups. The assistant cannot grant itself access through these tools. If the approval window cannot open or times out, TN-LX declines the action.
+
+<details>
+<summary><strong>Tool reference and client limits</strong></summary>
+
+| Minimum level | Tools |
+| --- | --- |
+| Diagnostics | `setup_status`, `config_get`, `ssh_diagnose_local`, `tunnels_status` |
+| Read only | `tunnels_list` |
+| Operate | `tunnel_up`, `tunnel_down` |
+| Manage | `config_prepare`, `tunnels_prepare`, `config_apply`, `config_cancel` |
+
+The server advertises tools for the highest permitted level and checks the requested environment on each operation. Each new proposal replaces the previous one. Review the actual destinations and settings in the local confirmation window.
+
+Existing client settings apply until you save your first policy. For legacy profiles, interactive access requires both `TNLX_MCP_MODE=interactive` and an explicit `TNLX_MCP_ALLOWED_GROUPS` list. Once a profile policy exists, client restrictions still apply. Set `TNLX_MCP_MODE=diagnostic` to cap a client at Diagnostics. `TNLX_MCP_BLOCK_GROUPS` takes precedence over the allowlist.
+
+From a [development environment](#development) with the MCP extra installed, run the following after building the portable app.
 
 ```sh
 python desktop/dist/tnlx-local.pyz --mcp-config json
 python desktop/dist/tnlx-local.pyz --mcp-check
 ```
 
-O segundo comando inicia um cliente temporário, verifica as ferramentas e consulta o perfil. Para selecionar outro perfil, acrescenta `--profile` seguido do caminho da pasta a ambos os comandos. Nunca publiques os exemplos gerados com os teus caminhos pessoais.
+Replace `json` with `vscode` or `toml` as needed. Append `--profile PATH` to both commands to target a specific profile. The installed server entry point is `tnlx-mcp`. Generated examples contain local paths and belong on your computer.
 
 </details>
 
-### Exemplos de pedidos
+Use a client approved for the data it receives. The client can send prompts and tool results to its model provider. MCP permissions apply to TN-LX tools. Separate shell permissions and the bastion’s access rules still matter.
 
-> Consulta o estado do TN-LX e diz-me se falta configurar o SSH. Não alteres ficheiros nem abras ligações.
+## Command line
 
-> Mostra os túneis de LAB e identifica quem está a usar a porta 15432.
-
-> Prepara a alteração da porta de LAB/API para 18081. Mostra o que vai mudar e espera pela minha confirmação antes de aplicar.
-
-> Liga apenas LAB/API depois de eu confirmar. Verifica a porta TCP e explica como abrir o serviço no navegador.
-
-<details>
-<summary><strong>Referência das 17 ferramentas MCP</strong></summary>
-
-| Finalidade | Ferramentas | Comportamento |
-| --- | --- | --- |
-| Preparação | `setup_status`, `config_get` | Consultam o perfil. A listagem de aliases é opcional. |
-| Inventário | `tunnels_list`, `tunnels_status`, `tunnel_which` | Listam serviços, estado e correspondência de portas. |
-| Diagnóstico | `tunnel_check`, `tunnels_doctor` | Podem efetuar testes de rede ou de autenticação SSH. |
-| Configuração | `config_prepare`, `tunnels_prepare` | Preparam uma alteração do perfil ou catálogo para revisão. |
-| Decisão | `config_apply`, `config_cancel` | Aplicam ou descartam a última proposta. A prévia expira em cinco minutos. |
-| Sessões | `tunnel_up`, `tunnel_down` | Iniciam ou terminam túneis. Um grupo sem serviço pode afetar várias ligações. |
-| Edição direta | `tunnel_add`, `tunnel_remove`, `tunnels_pull` | Alteram o catálogo ou sincronizam o CSV sem a fase de prévia. |
-| Validação | `apex_lint` | Valida ficheiros JSON de configuração suportados. |
-
-</details>
-
-> [!WARNING]
-> Ativa pedidos de aprovação no cliente para operações que alterem ficheiros ou ligações. O próprio cliente pode fornecer a confirmação de `config_apply`. Por defeito, nenhum grupo está bloqueado. `TNLX_MCP_BLOCK_GROUPS` restringe operações MCP nos grupos indicados e não substitui as permissões no servidor SSH. Embora o MCP funcione localmente, o cliente de IA pode enviar resultados, incluindo destinos e nomes de serviços, ao fornecedor do modelo. Usa apenas clientes autorizados para esses dados.
-
-## Linha de comandos
-
-Com a [CLI instalada](#desenvolvimento), podes usar o mesmo catálogo nos teus scripts. Os comandos seguintes assumem que o ficheiro por omissão da CLI contém os nomes do exemplo. Para usar o mesmo CSV que selecionaste na interface, acrescenta `-f` e o caminho do ficheiro a cada comando.
+Install the [Python project](#development) to use `tnlx`. For the sample catalog saved as `team.csv`, start with local checks.
 
 ```sh
-tnlx list -g LAB
-tnlx status --json
-tnlx which 15432
-tnlx up LAB/API
-tnlx check LAB/API
-tnlx down LAB/API
+tnlx list -f team.csv -g LAB
+tnlx status -f team.csv --json
+tnlx doctor -f team.csv
+tnlx which 15432 -f team.csv
 ```
 
-Usa `tnlx --help` para consultar todas as operações e `tnlx status -f caminho/para/equipa.csv` para selecionar outro catálogo. Os comandos `up` e `down` afetam o grupo inteiro se omitires o serviço.
+After replacing the example hosts with approved destinations and configuring SSH, connect a single service, test its local TCP port and disconnect it.
 
-## Arquitetura
+```sh
+tnlx up LAB/PostgreSQL -f team.csv
+tnlx check LAB/PostgreSQL -f team.csv
+tnlx down LAB/PostgreSQL -f team.csv
+```
 
-![React](https://img.shields.io/badge/React-19-172554?style=flat-square&logo=react)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?style=flat-square&logo=typescript&logoColor=white)
-![Tauri](https://img.shields.io/badge/Tauri-2-155e75?style=flat-square&logo=tauri)
+Omitting the service in `up` or `down` targets the entire group. Use `tnlx doctor --verify-host` for an explicit SSH authentication test. Run `tnlx --help` for all commands.
+
+## Architecture
+
+![React 19](https://img.shields.io/badge/React-19-172554?style=flat-square&logo=react)
+![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178c6?style=flat-square&logo=typescript&logoColor=white)
+![Tauri 2](https://img.shields.io/badge/Tauri-2-155e75?style=flat-square&logo=tauri)
 ![Rust](https://img.shields.io/badge/Rust-native-334155?style=flat-square&logo=rust)
-![Python](https://img.shields.io/badge/Python-3.10%2B-1d4ed8?style=flat-square&logo=python&logoColor=white)
+![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-1d4ed8?style=flat-square&logo=python&logoColor=white)
 ![OpenSSH](https://img.shields.io/badge/OpenSSH-SSH-0f766e?style=flat-square)
 
 ```mermaid
 flowchart TB
-    Web["React no navegador"] -->|HTTP local autenticado| Local["Servidor local Python"]
-    Native["React no desktop"] -->|IPC| Rust["Tauri 2 e Rust"]
-    Rust -->|stdio| Engine["Motor Python"]
+    Browser["Portable React interface"] -->|Loopback HTTP| Local["Local server"]
+    Desktop["Native React interface"] -->|IPC| Tauri["Tauri 2"]
+    Tauri -->|Standard I/O| Engine["Python engine"]
     Local --> Engine
-    Client["Cliente de IA"] -->|MCP por stdio| MCP["Servidor MCP"]
-    MCP --> CLI["CLI e operações de configuração"]
-    CLI --> Core["Gestão de sessões e catálogo"]
+    Client["Assistant"] -->|MCP over stdio| Policy["MCP access policy"]
+    Policy -->|Read| Core["Tunnel and catalog operations"]
+    Policy -->|Change| Approval["Local approval"]
+    Approval --> Core
     Engine --> Core
-    Core --> Profile["Perfil local e CSV"]
+    CLI["Command line"] --> Core
+    Core --> Profile["Local profile and CSV files"]
     Core --> SSH["OpenSSH"]
-    SSH --> Jump["Servidor de passagem"]
-    Jump --> Service["Serviço de destino"]
+    SSH --> Bastion["Bastion"]
+    Bastion --> Service["Destination service"]
 ```
 
-O pacote portátil serve a interface em `127.0.0.1` numa porta aleatória. O [servidor local](src/tnlx/desktop_local.py) valida o endereço, a origem e o token de sessão. O desktop nativo comunica com o [processo auxiliar](desktop/src-tauri/src/engine.rs) através do Tauri.
+The [portable server](src/tnlx/desktop_local.py) binds to a random port on `127.0.0.1` and validates the host, origin and session token. The [native desktop](desktop/src-tauri/src/engine.rs) communicates with a helper process through Tauri. Both use the compiled React interface. The separate legacy `tnlx web` command loads some JavaScript from third-party servers.
 
-A interface e o MCP podem correr em processos diferentes. O [gestor de sessões](src/tnlx/sessions.py) coordena o acesso por porta e verifica se o processo SSH pertence à sessão antes de o terminar. O estado **Externo** indica que o TN-LX não conseguiu confirmar essa propriedade.
-
-## Atualizações
-
-Ao abrir um pacote portátil para Windows ou Mac, o [atualizador](src/tnlx/updates.py) procura uma versão mais recente no GitHub. Verifica a assinatura Ed25519 do manifesto e o SHA-256 do programa antes de o ativar. A consulta de atualização não envia o catálogo. A atualização cobre a interface e o motor Python.
-
-Na versão 1.4.3, a sessão portátil verifica as atualizações a cada 15 minutos. Ao regressares à janela, verifica novamente se já passaram pelo menos cinco minutos desde a última consulta. Em **Gestão**, expande **Aplicação TN-LX** para ver os horários da última e da próxima verificação ou escolher **Verificar versão**. Quando o pacote estiver descarregado e validado, escolhe **Atualizar agora** e confirma o reinício. Se escolheres **Mais tarde**, o botão **Update** permanece ao lado da versão na barra lateral expandida. O aviso indica os túneis ativos do catálogo. O reinício abre uma nova sessão no navegador. Se preferires adiar, o lançador aplica a atualização na próxima abertura. O catálogo privado continua a ser atualizado separadamente em **Gestão**.
-
-| Situação | Como proceder |
+| Layer | Responsibility |
 | --- | --- |
-| Versão anterior à 1.3.0 | Fecha a sessão, extrai o novo ZIP numa pasta diferente e usa o novo lançador. Mantém a pasta do perfil existente. |
-| Sem Internet | A aplicação usa a última versão válida disponível localmente. |
-| Arranque sem consulta ao GitHub | Define a variável de ambiente `TNLX_UPDATES=offline` antes de abrir. |
-| Recuperar a versão incluída no ZIP | Define `TNLX_UPDATES=original` e volta a abrir. Remove a variável para retomar as atualizações. |
-| Mudança de Python ou dos lançadores | Descarrega um novo ZIP. Se o cliente MCP apontar para a instalação antiga, volta a preparar a entrada e reinicia o cliente. |
+| [Interfaces](src/tnlx/interfaces) | CLI and MCP tunnel commands, environment access checks |
+| [Application](src/tnlx/application) | Tunnel lifecycle, profile changes, catalog previews and updates |
+| [Domain](src/tnlx/domain) | Catalog validation, overlay rules and version comparison |
+| [Infrastructure](src/tnlx/infrastructure) | OpenSSH, session ownership, local files, signature verification and OneDrive discovery |
 
-## Resolver problemas
+The [session manager](src/tnlx/infrastructure/sessions.py) coordinates operations by port and verifies ownership before stopping a process. **External** means TN-LX could not establish ownership of an existing forward.
 
-| O que aparece | O que verificar |
-| --- | --- |
-| **Conflito** | Consulta `tnlx which PORTA`. Se a porta estiver ocupada, usa **Resolver** e revê a alternativa proposta. |
-| **Externo** | Confirma em que aplicação abriste a ligação. Gere-a a partir dessa aplicação. |
-| **Autenticação recusada** | Confirma o utilizador, o bastião, a chave selecionada e o estado do agente. |
-| **Ativo**, mas sem resposta | Verifica a porta com `tnlx check GRUPO/SERVIÇO`. Uma ligação TCP bem-sucedida não valida o protocolo nem as credenciais do serviço. |
-| **Sessão inválida** | Volta a abrir pelo lançador. Cada sessão tem um endereço privado diferente. |
-| Catálogos diferentes no MCP e no navegador | Confirma a pasta do perfil, o CSV de arranque e o caminho registado no cliente. Depois, reinicia o servidor MCP. |
+## Updates
 
-## Desenvolvimento
+The portable Windows and macOS launchers check [stable releases](https://github.com/joaomarcosjmos/tnlx/releases/latest) on startup. During a session, TN-LX checks every 15 minutes and when the window regains focus after at least five minutes since the last check. The [updater](src/tnlx/application/updates.py) verifies the Ed25519 signature on the manifest and the SHA-256 digest of the program. The update request does not include your catalog.
+
+- **Check manually** · Open **Management**, expand **TN-LX application** and select **Check version**.
+- **Install now** · Click **Update** next to the version or **Update now** in the notice. Review active connections before confirming the restart. The session opens in a new tab.
+- **Install later** · Choose **Later**. The launcher applies the verified update at the next start.
+
+The portable update covers the React interface and Python engine. Private catalogs have their [own update process](#private-catalogs-on-onedrive). For launcher or runtime changes, or installations older than 1.3.0, extract the new ZIP into a separate folder and reuse your profile. Regenerate MCP configuration if the client points to an old launcher.
 
 <details>
-<summary><strong>Compilar a interface e instalar a CLI e o MCP</strong></summary>
+<summary><strong>Offline operation and recovery</strong></summary>
 
-Usa Python 3.10 ou superior, Node.js 22.13 ou superior, npm e OpenSSH. Os diálogos locais podem precisar de Tk. Em Linux, instala também `python3-tk`. Abre o terminal na raiz do projeto.
+If GitHub is unavailable, the launcher uses the latest valid local version it can select. Set `TNLX_UPDATES=offline` before launch to skip the online check. Set `TNLX_UPDATES=original` to run the version bundled in the ZIP. Remove the variable to resume normal updates.
 
-**Windows com PowerShell**
+</details>
+
+## Troubleshooting
+
+| Symptom | Next step |
+| --- | --- |
+| **Conflict** | Run `tnlx which 15432` with the affected port, then select **Resolve** and review the proposed alternative. |
+| **External** | Manage the connection from the application that started it. |
+| Authentication rejected | Confirm the username, SSH key, public key registration and agent status. |
+| Unknown or changed server key | Confirm the bastion fingerprint with its owner before connecting again. |
+| **Active** but the service does not respond | Use **Test TCP port** in service details. Check the service protocol and credentials separately. |
+| Invalid browser session | Reopen the launcher and use the new tab. Each session has a private address. |
+| MCP and the dashboard show different services | Check the profile, startup CSV, environment permissions and client limits. Reconnect the client. |
+| No OneDrive catalog found | Confirm local sync, then use **Choose folder** to select the folder containing `catalogo.tnlx`. |
+
+## Development
+
+Use Python 3.10 or later, Node.js 22.13 or later, npm and OpenSSH. Some local dialogs require Tk. On Linux, install the Tk bindings for your Python version. Run the following from the repository root.
+
+<details>
+<summary><strong>Create a virtual environment and build the portable app</strong></summary>
+
+**Windows PowerShell**
 
 ```powershell
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-**macOS ou Linux**
+**macOS or Linux**
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
 ```
 
-**Com o ambiente ativo em qualquer sistema**
+**All platforms, with the environment active**
 
 ```sh
-python -m pip install -e ".[mcp,dev,web]" cryptography httpx
+python -m pip install -e ".[mcp,dev,web]" httpx
 npm --prefix desktop ci
 npm --prefix desktop run build
 python desktop/build_local.py
 python desktop/dist/tnlx-local.pyz
 ```
 
-Se já tens o ficheiro `tnlx-local.pyz` e só precisas da interface, instala `psutil` e `cryptography` no ambiente virtual e executa `python tnlx-local.pyz`. Para gerar um pacote instalável Python, acrescenta `--wheel` ao comando de compilação.
+Use `python desktop/build_local.py --wheel` to build an installable Python package. If you already have the portable archive, install `psutil` and `cryptography` in your environment and run `python tnlx-local.pyz`. Install the MCP extra for assistant support.
 
 </details>
 
 <details>
-<summary><strong>Executar testes e compilar o desktop nativo</strong></summary>
+<summary><strong>Run tests and build the native desktop</strong></summary>
 
 ```sh
 python -m pytest -q
 npm --prefix desktop test -- --run
 ```
 
-Para a aplicação nativa, prepara Rust e os [pré-requisitos Tauri](https://v2.tauri.app/start/prerequisites/). Com o ambiente virtual ativo, executa os comandos seguintes.
+For the native app, install Rust and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). Keep the virtual environment active.
 
 ```sh
 python -m pip install -e ".[build]"
@@ -303,16 +366,16 @@ npm --prefix desktop run tauri build
 </details>
 
 <details>
-<summary><strong>Publicar atualizações portáteis assinadas</strong></summary>
+<summary><strong>Publish a signed portable update</strong></summary>
 
-Depois dos testes, confirma que as versões do projeto coincidem e compila a interface com `npm --prefix desktop run build`. O responsável pela distribuição executa `python desktop/build_local.py --sign` com a chave Ed25519 em base64 fornecida pela entrada padrão protegida. A chave privada fica fora do projeto.
+Align the Python, desktop and Tauri versions. Run the tests and build the React interface. Run `python desktop/build_local.py --sign` with the Base64 Ed25519 seed supplied through protected standard input. Keep the signing key outside the source tree.
 
-Publica `tnlx-local.pyz` e `tnlx.sig` juntos na versão estável com a etiqueta `v` seguida da versão do pacote. Para uma instalação nova, anexa também os dois ZIPs portáteis. Confirma que os pacotes públicos não contêm catálogos, perfis pessoais ou credenciais.
+Publish `tnlx-local.pyz` and `tnlx.sig` together under the matching stable tag, such as `v1.6.0`. Attach both portable ZIPs for new installations. Verify that every package excludes personal profiles, private catalogs and credentials.
 
 </details>
 
 ---
 
-Mantido por [João Silva](https://github.com/joaomarcosjmos) · [Licença MIT](LICENSE) · [Comunicar um problema](https://github.com/joaomarcosjmos/tnlx/issues)
+Maintained by [João Silva](https://github.com/joaomarcosjmos) · [MIT license](LICENSE) · [Report an issue](https://github.com/joaomarcosjmos/tnlx/issues)
 
-Ao reportar um problema, indica o sistema operativo, a versão e os passos para reproduzir o erro. Remove dados de ligação, caminhos pessoais, tokens e segredos.
+Include your OS, TN-LX version and steps to reproduce the problem. Remove connection details, local paths, session URLs and credentials before posting.

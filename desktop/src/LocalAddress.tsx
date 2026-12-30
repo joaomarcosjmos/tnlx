@@ -1,13 +1,14 @@
+import { t } from "./i18n";
 import React, { useState } from "react";
 import { Copy, Globe, Network } from "lucide-react";
 import { confirmedTunnel, describe, request, type Tunnel } from "./engine";
 
 export type AddressFormat = { scheme: "" | "https" | "http"; path: string };
-const formats = [
-  ["", "Host e porta"],
+const formats = () => ([
+  ["", t("Host and port")],
   ["https", "HTTPS"],
   ["http", "HTTP"],
-] as const;
+] as const);
 
 export function LocalAddress({
   row,
@@ -58,10 +59,10 @@ export function LocalAddress({
           scheme,
           path: route,
         });
-        setMessage("Pedido enviado ao navegador");
+        setMessage(t("Sent to browser"));
       } else {
         await navigator.clipboard.writeText(value);
-        setMessage(scheme ? "URL copiada" : "Endereço copiado");
+        setMessage(scheme ? t("URL copied") : t("Address copied"));
       }
       remember({ scheme, path: scheme ? path : "" });
     } catch (e) {
@@ -70,7 +71,7 @@ export function LocalAddress({
         setError(
           open
             ? describe(e)
-            : "Não foi possível copiar. Seleciona o endereço e copia-o manualmente.",
+            : t("Copy failed. Select the address and copy it manually."),
         );
     } finally {
       setPending(false);
@@ -79,7 +80,7 @@ export function LocalAddress({
   if (stale)
     return (
       <p role="alert">
-        A ligação mudou. Recarrega a lista antes de voltar a abrir.
+        {t("Connection changed. Reload the list before opening it again.")}
       </p>
     );
   return (
@@ -91,16 +92,15 @@ export function LocalAddress({
       </p>
       {!connected && (
         <p>
-          Túnel inativo. Podes copiar o endereço agora. Liga o túnel antes de o
-          usar.
+          {t("Tunnel inactive. You can copy the address now. Connect before using it.")}
         </p>
       )}
       <div
         role="group"
-        aria-label="Formato do endereço"
+        aria-label={t("Address format")}
         className="endpoint-tabs"
       >
-        {formats.map(([id, label]) => (
+        {formats().map(([id, label]) => (
           <button
             key={id}
             disabled={pending}
@@ -114,7 +114,7 @@ export function LocalAddress({
       </div>
       {scheme ? (
         <label>
-          Caminho
+          {t("Path")}
           <input
             type="text"
             disabled={pending}
@@ -129,23 +129,20 @@ export function LocalAddress({
         </label>
       ) : (
         <p>
-          Para bases de dados e outros serviços TCP, usa este endereço no teu
-          cliente. Escolhe HTTP ou HTTPS apenas se o serviço tiver uma página
-          web.
+          {t("For databases and other TCP services, use this address in your client. Choose HTTP or HTTPS for web services.")}
         </p>
       )}
       {valid ? (
         <code className="endpoint-preview">{value}</code>
       ) : (
         <p role="alert">
-          Indica apenas o caminho, por exemplo /index.html. Não incluas um
-          domínio, parâmetros ou espaços.
+          {t("Enter a path such as /index.html without a domain, parameters or spaces.")}
         </p>
       )}
       <section className="endpoint-actions">
         <button className="metal" disabled={locked} onClick={() => act(false)}>
           <Copy size={15} />
-          {scheme ? "Copiar URL" : "Copiar endereço"}
+          {scheme ? t("Copy URL") : t("Copy address")}
         </button>
         {scheme && connected && (
           <button
@@ -154,11 +151,11 @@ export function LocalAddress({
             onClick={() => act(true)}
           >
             <Globe size={15} />
-            Abrir no navegador
+            {t("Open in browser")}
           </button>
         )}
       </section>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       {message && <p role="status">{message}</p>}
     </section>
   );

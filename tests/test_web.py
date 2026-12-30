@@ -18,6 +18,11 @@ from tnlx.web import create_app
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
+def _local_client(app):
+    return TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000))
+
+
+
 def _write_csv(path: Path, rows: list[str]):
     path.write_text(
         "# grupo;servico;porta_local;ip_remoto;porta_remota\n"
@@ -43,21 +48,21 @@ def app_with_csv(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 class TestIndex:
     def test_index_renders_html(self, app_with_csv):
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.get("/")
         assert r.status_code == 200
         assert "text/html" in r.headers["content-type"]
         assert "tnlx" in r.text.lower()
 
     def test_index_includes_htmx_and_tailwind(self, app_with_csv):
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         body = client.get("/").text
         assert "htmx" in body.lower()
         # Tailwind via CDN.
         assert "tailwind" in body.lower()
 
     def test_index_contains_status_partial_target(self, app_with_csv):
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         body = client.get("/").text
         # The page must include the HTMX-driven status region.
         assert "/partials/status-table" in body
@@ -68,7 +73,7 @@ class TestIndex:
 # ---------------------------------------------------------------------------
 class TestJsonApi:
     def test_api_list(self, app_with_csv):
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.get("/api/list")
         assert r.status_code == 200
         data = r.json()
@@ -77,7 +82,7 @@ class TestJsonApi:
         assert {item["service"] for item in data} == {"mongo", "pg"}
 
     def test_api_status_returns_state_per_tunnel(self, app_with_csv):
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.get("/api/status")
         assert r.status_code == 200
         data = r.json()
@@ -85,20 +90,20 @@ class TestJsonApi:
         assert all(item["state"] == "down" for item in data)
 
     def test_api_status_respects_group_filter(self, app_with_csv):
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.get("/api/status", params={"group": "DEV"})
         data = r.json()
         assert all(item["group"] == "DEV" for item in data)
 
     def test_api_which(self, app_with_csv):
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.get("/api/which/15432")
         assert r.status_code == 200
         payload = r.json()
         assert payload["service"] == "pg"
 
     def test_api_which_not_mapped_returns_404(self, app_with_csv):
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.get("/api/which/63999")
         assert r.status_code == 404
         assert r.json()["error"] == "port_not_mapped"
@@ -113,7 +118,7 @@ class TestJsonApi:
                 args=a, returncode=0, stdout="", stderr=""
             ),
         )
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.get("/api/doctor")
         assert r.status_code == 200
         findings = r.json()
@@ -137,7 +142,7 @@ class TestActions:
                 return True, "", 4242
 
         monkeypatch.setattr(web_app_mod, "Tunnel", _FakeTunnel)
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.post("/api/up", json={"target": "DEV/mongo"})
         assert r.status_code == 200
         assert calls["started"] == 1
@@ -158,7 +163,7 @@ class TestActions:
             "tnlx.sessions.stop",
             lambda source, row: (killed.append(row["pid"]) or ("stopped", None)) if row["pid"] else ("noop", "already_down"),
         )
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.post("/api/down", json={"target": "DEV/mongo"})
         assert r.status_code == 200
         assert killed == [4242]
@@ -170,7 +175,7 @@ class TestActions:
 # ---------------------------------------------------------------------------
 class TestPartials:
     def test_status_table_partial_is_html_fragment(self, app_with_csv):
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.get("/partials/status-table")
         assert r.status_code == 200
         assert "text/html" in r.headers["content-type"]
@@ -180,7 +185,7 @@ class TestPartials:
         assert "pg" in r.text
 
     def test_status_table_partial_filters_by_group(self, app_with_csv):
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.get("/partials/status-table", params={"group": "DEV"})
         assert "TST" not in r.text  # filter excluded the TST row
         assert "DEV" in r.text
@@ -188,7 +193,7 @@ class TestPartials:
     def test_status_table_has_data_state_attribute(self, app_with_csv):
         """The state filter on the client reads tr.dataset.state — it must
         be set by the partial."""
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         body = client.get("/partials/status-table").text
         assert 'data-state="down"' in body or 'data-state="up"' in body
 
@@ -211,7 +216,7 @@ class TestGroupTarget:
                 return True, "", 9000 + len(starts)
 
         monkeypatch.setattr(web_app_mod, "Tunnel", _FakeTunnel)
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.post("/api/up", json={"target": "DEV"})
         assert r.status_code == 200
         # Two DEV tunnels in the fixture CSV (mongo + pg).
@@ -230,7 +235,7 @@ class TestCrudTunnels:
 
         from tnlx.web import create_app
         app = create_app(csv_path=str(csv))
-        client = TestClient(app)
+        client = _local_client(app)
         r = client.post("/api/tunnels", json={
             "group": "DEV", "service": "kibana",
             "local_port": 5601, "remote_ip": "192.0.2.1", "remote_port": 5601,
@@ -252,7 +257,7 @@ class TestCrudTunnels:
 
         from tnlx.web import create_app
         app = create_app(csv_path=str(csv))
-        client = TestClient(app)
+        client = _local_client(app)
         r = client.post("/api/tunnels", json={
             "group": "DEV", "service": "mongo",
             "local_port": 18888, "remote_ip": "192.0.2.2", "remote_port": 27017,
@@ -267,7 +272,7 @@ class TestCrudTunnels:
 
         from tnlx.web import create_app
         app = create_app(csv_path=str(csv))
-        client = TestClient(app)
+        client = _local_client(app)
         r = client.post("/api/tunnels", json={
             "group": "DEV", "service": "kibana",
             "local_port": 99999, "remote_ip": "192.0.2.1", "remote_port": 5601,
@@ -284,7 +289,7 @@ class TestCrudTunnels:
 
         from tnlx.web import create_app
         app = create_app(csv_path=str(csv))
-        client = TestClient(app)
+        client = _local_client(app)
         r = client.delete("/api/tunnels/DEV/kibana")
         assert r.status_code == 200
         assert r.json()["action"] == "deleted"
@@ -299,7 +304,7 @@ class TestCrudTunnels:
 
         from tnlx.web import create_app
         app = create_app(csv_path=str(csv))
-        client = TestClient(app)
+        client = _local_client(app)
         r = client.delete("/api/tunnels/DEV/ghost")
         assert r.status_code == 200
         assert r.json()["action"] == "noop"
@@ -313,7 +318,7 @@ class TestCrudTunnels:
 
         from tnlx.web import create_app
         app = create_app(csv_path=str(csv))
-        client = TestClient(app)
+        client = _local_client(app)
         r = client.put("/api/tunnels/DEV/jenkins", json={
             "group": "DEV", "service": "jenkins",
             "local_port": 28080,  # changed from 18080
@@ -342,7 +347,7 @@ class TestConfig:
 
         from tnlx.web import create_app
         app = create_app(csv_path=str(csv))
-        client = TestClient(app)
+        client = _local_client(app)
         r = client.patch("/api/config", json={
             "bastion_host": "mybastion",
             "refresh_interval": 15,
@@ -362,7 +367,7 @@ class TestConfig:
 
         from tnlx.web import create_app
         app = create_app(csv_path=str(csv))
-        client = TestClient(app)
+        client = _local_client(app)
         r = client.post("/api/config/reload")
         assert r.status_code == 200
         assert r.json()["tunnels"] == 2
@@ -376,7 +381,7 @@ class TestCheck:
         import tnlx.cli
         monkeypatch.setattr(tnlx.cli, "_probe_tcp",
                             lambda host, port, **k: {"state": "refused"})
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.post("/api/check", json={"target": "DEV/mongo"})
         assert r.status_code == 200
         data = r.json()
@@ -384,7 +389,7 @@ class TestCheck:
         assert data[0]["state"] == "refused"
 
     def test_check_unknown_target_returns_404(self, app_with_csv):
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         r = client.post("/api/check", json={"target": "DEV/ghost"})
         assert r.status_code == 404
 
@@ -393,7 +398,7 @@ class TestCheck:
         monkeypatch.setattr(tnlx.cli, "_probe_tcp",
                             lambda host, port, **k: {"state": "reachable",
                                                      "latency_ms": 3.5})
-        client = TestClient(app_with_csv)
+        client = _local_client(app_with_csv)
         client.post("/api/check", json={"target": "DEV/mongo"})
         body = client.get("/partials/status-table").text
         assert "3.5" in body
@@ -402,7 +407,7 @@ class TestCheck:
 class TestFormsSendJson:
     def test_config_and_tunnel_forms_use_json_enc(self, app_with_csv):
         """Both write forms must carry json-enc, else pydantic endpoints 422."""
-        body = TestClient(app_with_csv).get("/").text
+        body = _local_client(app_with_csv).get("/").text
         for anchor in ('hx-patch="/api/config"', 'id="tunnel-form"'):
             i = body.index(anchor)
             assert "json-enc" in body[i - 140:i + 300]
@@ -439,7 +444,7 @@ class TestConfigHardening:
         from tnlx import app_config
         monkeypatch.setattr(app_config, "CONFIG_PATH", tmp_path / "app_config.json")
         from tnlx.web import create_app
-        client = TestClient(create_app(csv_path=str(csv)))
+        client = _local_client(create_app(csv_path=str(csv)))
         r = client.patch("/api/config", json={"bastion_host": "-oProxyCommand=x"})
         assert r.status_code == 400
 
@@ -459,6 +464,6 @@ class TestConfigHardening:
 
         monkeypatch.setattr(web_app_mod, "Tunnel", _FakeTunnel)
         from tnlx.web import create_app
-        client = TestClient(create_app(csv_path=str(csv)))
+        client = _local_client(create_app(csv_path=str(csv)))
         client.post("/api/up", json={"target": "PRD/cluster-demo"})
         assert captured.get("ssh_host") == "jump-prod"

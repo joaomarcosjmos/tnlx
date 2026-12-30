@@ -1,4 +1,4 @@
-"""Janela para colar JSON e gerar o CSV de túneis."""
+"""Import a JSON tunnel list and write it to CSV."""
 
 from __future__ import annotations
 
@@ -17,11 +17,11 @@ from tnlx.theme import apply_tnlx_theme, get_theme_tokens
 
 _EXAMPLE = """[
   {
-    "grupo": "DEV",
-    "servico": "exemplo",
-    "porta_local": "8080",
-    "ip_remoto": "127.0.0.1",
-    "porta_remota": "8080"
+    "group": "DEV",
+    "service": "example",
+    "local_port": "8080",
+    "remote_ip": "127.0.0.1",
+    "remote_port": "8080"
   }
 ]"""
 
@@ -37,7 +37,7 @@ class ImportJsonWindow(ctk.CTkToplevel):
         self.csv_path = csv_path
         self.on_success = on_success
 
-        self.title("TN-LX · importar túneis (JSON)")
+        self.title("TN-LX · Import tunnels (JSON)")
         self.geometry("720x520")
         self.minsize(560, 400)
         self._theme_dark = bool(load_app_config().get("dark_mode", False))
@@ -46,7 +46,7 @@ class ImportJsonWindow(ctk.CTkToplevel):
         self.grab_set()
 
         self._subtitle = tk.StringVar(
-            value="Cole um array JSON; será criado o ficheiro CSV de túneis."
+            value="Paste a JSON array to generate a tunnel CSV."
         )
         self._build_ui()
         self.protocol("WM_DELETE_WINDOW", self._on_cancel)
@@ -60,15 +60,15 @@ class ImportJsonWindow(ctk.CTkToplevel):
         build_header_row(
             main,
             self._subtitle,
-            title="importar túneis (JSON)",
+            title="Import tunnels (JSON)",
             dark=d,
         )
 
         ctk.CTkLabel(
             main,
             text=(
-                "Cada objeto deve ter: grupo, servico, porta_local, ip_remoto, porta_remota "
-                "(ou group, service, local_port, remote_ip, remote_port)."
+                "Each object must contain group, service, local_port, remote_ip, remote_port. "
+                "Legacy Portuguese field names are also accepted."
             ),
             wraplength=660,
             text_color=tok.fg_muted,
@@ -97,21 +97,21 @@ class ImportJsonWindow(ctk.CTkToplevel):
 
         ctk.CTkButton(
             btn_row,
-            text="Inserir exemplo",
+            text="Insert example",
             command=self._insert_example,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT, padx=(0, 8))
 
         ctk.CTkButton(
             btn_row,
-            text="Gerar CSV e aplicar",
+            text="Generate CSV and apply",
             command=self._apply,
             **primary_button_kwargs(),
         ).pack(side=tk.LEFT, padx=8)
 
         ctk.CTkButton(
             btn_row,
-            text="Cancelar",
+            text="Cancel",
             command=self._on_cancel,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT, padx=8)
@@ -128,7 +128,7 @@ class ImportJsonWindow(ctk.CTkToplevel):
             return
         werr = save_document_rows(self.csv_path, rows)
         if werr:
-            messagebox.showerror("Erro ao guardar", werr, parent=self)
+            messagebox.showerror("Save failed", werr, parent=self)
             return
         if self.on_success:
             self.on_success()

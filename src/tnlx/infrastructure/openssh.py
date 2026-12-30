@@ -1,4 +1,4 @@
-"""Processo SSH e estado do port-forward."""
+"""OpenSSH process lifecycle and forwarding state."""
 
 import os
 import re
@@ -9,7 +9,7 @@ from typing import Optional
 
 
 def _windows_key_permission_hint(stderr: str, identity_path: Optional[Path]) -> str:
-    """Anexa comandos icacls quando o OpenSSH do Windows recusa a chave por ACL."""
+    """Explain how to check key permissions after an OpenSSH rejection."""
     if os.name != "nt":
         return ""
     low = (stderr or "").lower()
@@ -26,27 +26,12 @@ def _windows_key_permission_hint(stderr: str, identity_path: Optional[Path]) -> 
                 path = Path(m.group(1))
     if path is None:
         return (
-            "\n\n[Windows] A chave foi recusada por permissões demasiado abertas. "
-            "Restrinja a ACL só ao teu utilizador (icacls como abaixo, com o caminho real)."
+            "\n\n[Windows] Key file permissions are too broad. "
+            "Check permissions with icacls and follow the approved IT procedure."
         )
-    try:
-        ac = str(path.resolve()).replace("/", "\\")
-    except OSError:
-        ac = str(path).replace("/", "\\")
     return (
-        "\n\n[Windows] O ssh recusa a chave enquanto «Users» / «BUILTIN\\Users» "
-        "tiverem acesso. Na ordem (cmd; se «Acesso negado», cmd como Administrador):\n"
-        f'  icacls "{ac}" /inheritance:r\n'
-        f'  icacls "{ac}" /remove:g "Users"\n'
-        f'  icacls "{ac}" /remove:g "Authenticated Users"\n'
-        f'  icacls "{ac}" /remove:g "BUILTIN\\Users"\n'
-        f'  icacls "{ac}" /remove:g "*S-1-5-32-545"\n'
-        f'  icacls "{ac}" /remove:g "*S-1-5-11"\n'
-        f'  icacls "{ac}" /grant:r "%USERNAME%:R"\n'
-        "S-1-5-32-545 = BUILTIN\\Users (como no erro do ssh). Linhas /remove: ignore "
-        "«não processado» se já não existir.\n"
-        "Ou, na raiz do repo tnlx: powershell -ExecutionPolicy Bypass -File "
-        f'.\\scripts\\fix_ssh_key_acl.ps1 -KeyPath "{ac}"'
+        f"\n\n[Windows] OpenSSH rejected permissions for {path.name}. "
+        "Check permissions using icacls and contact IT."
     )
 
 
@@ -72,17 +57,11 @@ class Tunnel:
         self.ssh_agent = ssh_agent is True
         self.process: Optional[subprocess.Popen] = None
         self._last_stderr: str = ""
-        # Quando True, o processo terminou por stop() explícito (GUI); não reconectar.
+        # An explicit stop suppresses automatic reconnection.
         self._user_requested_stop: bool = False
 
     def start(self) -> tuple[bool, str]:
-        """
-        Inicia o túnel via SSH port-forwarding (attached — usado pela GUI).
-        Retorna (ok: bool, mensagem_de_erro: str). Aguarda 0.8s para
-        detectar falhas imediatas (refused/timeout).
-
-        A política de autenticação é partilhada com start_detached.
-        """
+        """Start an attached SSH forward using the same authentication policy as detached sessions. Check for early failures and return the status and error message."""
         self._user_requested_stop = False
         cmd, identity_key_path = self._build_ssh_cmd()
         try:
@@ -101,7 +80,7 @@ class Tunnel:
                     _, err = self.process.communicate(timeout=1)
                 except (subprocess.TimeoutExpired, OSError, ValueError):
                     err = ""
-                raw = err.strip() or f"ssh finalizou com código {self.process.returncode}"
+                raw = err.strip() or f"ssh exited with code {self.process.returncode}"
                 msg = raw + _windows_key_permission_hint(raw, identity_key_path)
                 self.process = None
                 return False, msg
@@ -144,7 +123,10 @@ class Tunnel:
                 "-o", "ServerAliveInterval=30",
                 "-o", "ServerAliveCountMax=3",
                 "-o", "ForwardAgent=no",
-                "-L", f"{self.local_port}:{self.remote_ip}:{self.remote_port}",
+                "-o", "GatewayPorts=no",
+                "-o", "StrictHostKeyChecking=yes",
+                "-o", "PermitLocalCommand=no",
+                "-L", f"127.0.0.1:{self.local_port}:{self.remote_ip}:{self.remote_port}",
                 # `--` terminates option parsing so an ssh_host that starts
                 # with '-' can never be interpreted as an ssh option.
                 "--",
@@ -225,10 +207,7 @@ class Tunnel:
                 self.process = None
 
     def sync_state(self) -> bool:
-        """
-        Se o processo ssh já terminou (VPN, rede, etc.), libera o estado.
-        Retorna True se havia processo e ele acabou nesta chamada.
-        """
+        """Clear a terminated SSH process and report whether it exited since the last check."""
         if self.process is None:
             return False
         if self.process.poll() is None:

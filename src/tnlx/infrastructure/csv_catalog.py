@@ -1,4 +1,4 @@
-"""Leitura e escrita do CSV de túneis (delimitador `;`)."""
+"""Read and write semicolon-delimited tunnel catalogs."""
 
 from __future__ import annotations
 
@@ -17,10 +17,7 @@ from tnlx.infrastructure.openssh import Tunnel
 
 
 def normalize_tunnel_rows(tunnels: List[dict[str, Any]]) -> List[dict[str, Any]]:
-    """
-    Insere automaticamente uma linha separadora entre túneis cujo grupo muda.
-    Preserva a ordem dos túneis; não altera campos dos túneis.
-    """
+    """Insert separators between groups while preserving tunnel order and values."""
     if not tunnels:
         return []
     out: List[dict[str, Any]] = []
@@ -44,11 +41,7 @@ def _pad_row(parts: List[str]) -> List[str]:
 
 
 def load_document_rows(csv_path: str) -> Tuple[List[dict[str, Any]], Optional[str]]:
-    """
-    Lê o ficheiro (delimitador `;`), ignora o cabeçalho comentado.
-    Linhas vazias no ficheiro são ignoradas na reconstrução; os separadores entre
-    grupos são recalculados automaticamente.
-    """
+    """Read CSV rows, skip comments and blank lines, and rebuild group separators."""
     path = Path(csv_path)
     if not path.exists():
         return [], None
@@ -82,7 +75,7 @@ def load_document_rows(csv_path: str) -> Tuple[List[dict[str, Any]], Optional[st
 
 
 def save_document_rows(csv_path: str, rows: List[dict[str, Any]]) -> Optional[str]:
-    """Escreve o CSV com separadores entre grupos recalculados. Retorna erro ou None."""
+    """Write the CSV with group separators and return any error message."""
     tunnels = [r for r in rows if not r.get("_separator")]
     rows = normalize_tunnel_rows(tunnels)
     path = Path(csv_path)
@@ -126,13 +119,10 @@ def load_tunnels_from_csv(
     ssh_host: str,
     ssh_identity_file: Optional[str] = None,
 ) -> Tuple[List[Tunnel], Optional[str]]:
-    """
-    Lê túneis utilizáveis (grupo preenchido, não comentário).
-    Retorna (lista, mensagem de erro ou None).
-    """
+    """Load named groups, skip comments and return the tunnels and any error."""
     path = Path(csv_path)
     if not path.exists():
-        return [], f"Arquivo não encontrado:\n{path}"
+        return [], f"File not found:\n{path}"
 
     rows, err = load_document_rows(csv_path)
     if err:
@@ -172,7 +162,7 @@ def load_tunnels_layered(
     """
     shared = Path(shared_path)
     if not shared.exists():
-        return [], f"Arquivo não encontrado:\n{shared}"
+        return [], f"File not found:\n{shared}"
 
     shared_rows, err = load_document_rows(shared_path)
     if err:

@@ -21,6 +21,7 @@ from tnlx.constants import CSV_HEADER_LINE
 from tnlx.infrastructure import profile_store as app_config
 from tnlx.infrastructure import ssh_auth
 from tnlx.infrastructure.csv_catalog import default_local_overlay_path
+from tnlx.interfaces.tunnel_commands import CommandResult
 
 TTL = 300
 LOCK = RLock()
@@ -95,14 +96,18 @@ def tool_result(fn):
     def run(*args, **kwargs):
         try:
             with LOCK:
-                return {"_exit_code": 0, "result": fn(*args, **kwargs)}
+                value = fn(*args, **kwargs)
+                if isinstance(value, CommandResult):
+                    return {"_exit_code": value.exit_code, "result": value.payload}
+                return {"_exit_code": 0, "result": value}
         except RequestError as exc:
             code = str(exc)
         except (OSError, RuntimeError):
             code = "unavailable"
         except (KeyError, ValueError, TypeError, OverflowError):
             code = "invalid"
-        return {"_exit_code": 5 if code == "group_blocked" else 2, "result": {"error": code}}
+        return {"_exit_code": 5 if code in {"group_blocked", "approval_denied", "restricted"} else 2,
+                "result": {"error": code}}
 
     return run
 
@@ -336,7 +341,7 @@ def tunnel_plan(cat, operation, payload):
             secrets.token_hex(16),
             cat.revision,
             set(),
-            ["Criar tuneis.csv vazio"],
+            ["Create empty tuneis.csv"],
         )
     else:
         require(cat.source.is_file() or operation in ("pull", "add", "remove"), "missing")

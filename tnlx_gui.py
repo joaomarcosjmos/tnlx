@@ -1,4 +1,4 @@
-"""Ponto de entrada legado — usa o pacote `tnlx` (sem `pip install -e .`)."""
+"""Launch the legacy GUI directly from a source checkout."""
 
 import sys
 from pathlib import Path

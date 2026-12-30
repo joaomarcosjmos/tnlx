@@ -1,4 +1,4 @@
-"""Constantes partilhadas da aplicação TN-LX."""
+"""Shared TN-LX constants."""
 
 import os
 import sys
@@ -8,11 +8,7 @@ _PKG_DIR = Path(__file__).resolve().parent
 
 
 def _assets_dir() -> Path:
-    """
-    Resolve o directório de assets (logos PNG/SVG) em qualquer contexto:
-      - PyInstaller bundle  → sys._MEIPASS/assets   (extraído pelo bootloader)
-      - Dev / editable pip  → <repo>/assets
-    """
+    """Find assets in a PyInstaller bundle or a source checkout."""
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
         return Path(sys._MEIPASS) / "assets"  # type: ignore[attr-defined]
     if _PKG_DIR.parent.name == "src":
@@ -21,12 +17,7 @@ def _assets_dir() -> Path:
 
 
 def _user_data_dir() -> Path:
-    """
-    Directório gravável do utilizador para CSV e config (multiplataforma).
-      - Windows : %APPDATA%\\tnlx
-      - macOS   : ~/Library/Application Support/tnlx
-      - Linux   : $XDG_CONFIG_HOME/tnlx  ou  ~/.config/tnlx
-    """
+    """Return the platform-specific folder for the user profile and CSV files."""
     if sys.platform == "win32":
         appdata = os.environ.get("APPDATA", "")
         base = Path(appdata) if appdata else Path.home() / "AppData" / "Roaming"
@@ -39,14 +30,10 @@ def _user_data_dir() -> Path:
 
 
 def _data_dir() -> Path:
-    """
-    Resolve o directório de dados (CSV, app_config.json):
-      - PyInstaller bundle ou pip install sem data/ → directório do utilizador
-      - Dev (pasta data/ existe junto ao repositório) → usa essa pasta
-    """
+    """Use the project data directory when available or the user profile otherwise."""
     if getattr(sys, "frozen", False):
         return _user_data_dir()
-    # Dev layout: src/tnlx/ → repo é dois níveis acima
+    # The package lives two levels below the repository root.
     if _PKG_DIR.parent.name == "src":
         candidate = _PKG_DIR.parent.parent / "data"
     else:
@@ -56,11 +43,11 @@ def _data_dir() -> Path:
     return _user_data_dir()
 
 
-# Directórios expostos ao resto da aplicação
+# Shared resource paths
 ASSETS_DIR: Path = _assets_dir()
 DATA_DIR: Path = _data_dir()
 
-# Mantido para compatibilidade com código e testes existentes
+# Compatibility path for existing callers and tests
 if _PKG_DIR.parent.name == "src":
     REPO_ROOT: Path = _PKG_DIR.parent.parent
 else:
@@ -79,12 +66,12 @@ FIELDNAMES = [
 
 CSV_HEADER_LINE = "# grupo;servico;porta_local;ip_remoto;porta_remota\n"
 
-# Área «Túneis ativos» na GUI (altura do scroll em pixels)
+# Height of the active tunnel list in pixels
 GUI_ACTIVE_TUNNELS_AREA_HEIGHT_DEFAULT = 56
 GUI_ACTIVE_TUNNELS_AREA_HEIGHT_MIN = 48
 GUI_ACTIVE_TUNNELS_AREA_HEIGHT_MAX = 400
 
-# Tags de cor no log
+# Log color tags
 TAG_OK = "ok"
 TAG_ERRO = "erro"
 TAG_STOP = "stop"

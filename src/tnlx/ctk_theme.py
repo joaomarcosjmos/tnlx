@@ -1,4 +1,4 @@
-"""Tema CustomTkinter alinhado à identidade TN-LX (amarelo/preto)."""
+"""CustomTkinter theme for TN-LX."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import customtkinter as ctk
 
 from tnlx.theme import TNLX_BLACK, TNLX_YELLOW, TNLX_YELLOW_ACTIVE, get_theme_tokens
 
-# Largura de cantos e tipografia mais próximos de apps modernas
+# Corner radius and typography
 CTK_CORNER = 8
 CTK_FONT = ("Segoe UI", 13)
 CTK_FONT_SMALL = ("Segoe UI", 12)

@@ -20,6 +20,8 @@ from tnlx.constants import DATA_DIR, _user_data_dir
 from tnlx.desktop_bridge import LIMIT, Session
 from tnlx.application.catalog import RequestError
 
+LANGUAGE_FILE = _user_data_dir() / ".desktop-language"
+LANGUAGES = ("auto", "en-US", "pt-PT", "pt-BR", "es-ES")
 TOUR_MARKER = _user_data_dir() / ".desktop-tour-v1"
 
 TYPES = {
@@ -59,7 +61,7 @@ function run(args) {
     }
     if (kind === "profile") path = app.chooseFolder({});
     if (kind === "csv") path = app.chooseFile({ofType: ["csv"]});
-    if (kind === "key") path = app.chooseFile({withPrompt: "Escolher chave privada SSH"});
+    if (kind === "key") path = app.chooseFile({withPrompt: "Choose SSH private key"});
     if (kind === "md" || kind === "html") {
       path = app.chooseFileName({defaultName: kind === "md" ? "SKILL.md" : "apex.html"});
     }
@@ -112,7 +114,7 @@ def choose(kind):
         if kind == "csv":
             return filedialog.askopenfilename(parent=root, filetypes=[("CSV", "*.csv")])
         if kind == "key":
-            return filedialog.askopenfilename(parent=root, title="Escolher chave privada SSH")
+            return filedialog.askopenfilename(parent=root, title="Choose SSH private key")
         if kind == "json":
             return filedialog.askopenfilenames(parent=root, filetypes=[("JSON", "*.json")])
         if kind in ("md", "html"):
@@ -311,6 +313,28 @@ class LocalApp:
                 return dict(ok=False, error="unavailable")
             self.restart = True
             return dict(ok=True)
+        if command == "language":
+            if "language" not in args:
+                try:
+                    with LANGUAGE_FILE.open(encoding="ascii") as stream:
+                        choice = stream.read(8)
+                except (OSError, UnicodeError):
+                    choice = "auto"
+                return dict(ok=True, language=choice if choice in LANGUAGES else "auto")
+            choice = args["language"]
+            if choice not in LANGUAGES:
+                return dict(ok=False, error="invalid")
+            temporary = LANGUAGE_FILE.with_suffix("." + secrets.token_hex(8))
+            try:
+                LANGUAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
+                with temporary.open("x", encoding="ascii") as stream:
+                    stream.write(choice)
+                temporary.replace(LANGUAGE_FILE)
+            except OSError:
+                with suppress(OSError):
+                    temporary.unlink()
+                return dict(ok=False, error="write")
+            return dict(ok=True, language=choice)
         if command == "tour":
             # Browser storage is isolated by port. Keep this preference outside SSH profiles.
             if args.get("dismiss") is True and not TOUR_MARKER.exists():
@@ -473,30 +497,30 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description="TN-LX Desktop local")
     parser.add_argument(
-        "--profile", type=Path, default=DATA_DIR, help="Pasta da configuração TN-LX"
+        "--profile", type=Path, default=DATA_DIR, help="TN-LX configuration folder"
     )
     parser.add_argument(
         "--no-browser",
         action="store_true",
-        help="Mostrar o endereço privado da sessão sem abrir o navegador",
+        help="Show the private session address without opening the browser",
     )
     parser.add_argument(
-        "--assisted", action="store_true", help="Acompanhar o estado dos túneis em modo assistido"
+        "--assisted", action="store_true", help="Monitor tunnel status in assisted mode"
     )
     args = parser.parse_args()
     files = assets()
     if "index.html" not in files:
-        parser.error("Compile a interface com npm --prefix desktop run build.")
+        parser.error("Build the interface with npm --prefix desktop run build.")
     with LocalApp(args.profile.expanduser().resolve(), files, assisted=args.assisted) as app:
-        print("TN-LX Desktop local. Use Sair ou Ctrl+C para terminar.", flush=True)
+        print("TN-LX Desktop local. Choose End session or press Ctrl+C to exit.", flush=True)
         if args.assisted:
             if not webbrowser.open(app.url):
                 raise SystemExit(
-                    "Não foi possível abrir o navegador. Usa o lançador normal para abrir a interface."
+                    "Could not open browser. Use the standard launcher to open the interface."
                 )
-            print("Interface local enviada ao navegador.", flush=True)
+            print("Local interface sent to browser.", flush=True)
         elif args.no_browser or not webbrowser.open(app.url):
-            print("Endereço privado desta sessão (não partilhar)", app.url, flush=True)
+            print("Private session address (do not share)", app.url, flush=True)
         with suppress(KeyboardInterrupt):
             app.run()
     if app.restart:

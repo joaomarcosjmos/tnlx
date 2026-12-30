@@ -47,6 +47,8 @@ export function canCopyAddress(row: Tunnel) {
 export type Snapshot = {
   assisted?: boolean;
   settings?: {
+    mcp_access?: Record<string, "off" | "diagnostic" | "read" | "operate" | "manage">;
+    mcp_configured?: boolean;
     has_host: boolean;
     has_identity: boolean;
     has_url: boolean;
@@ -78,62 +80,62 @@ export type Checks = Record<
 
 export const messages: Record<string, string> = {
   browser:
-    "Não foi possível abrir o navegador. Copia a URL para o teu navegador.",
+    "Could not open your browser. Copy the URL to your browser.",
   dialog:
-    "Não foi possível abrir o seletor de ficheiros. Usa o lançador da pasta extraída e confirma se o sistema permite abrir o diálogo.",
+    "Could not open the file picker. Use the launcher in the extracted folder and check system permissions.",
   session:
-    "A sessão local não é válida. Abre o TN-LX pelo lançador e usa o separador que ele abrir. Evita endereços antigos ou copiados.",
+    "Invalid local session. Start TN-LX with the launcher and use the tab it opens.",
   write:
-    "Não foi possível guardar. Confirme o nome e as permissões do ficheiro.",
-  catalog_file: "Escolhe um CSV ou TXT em UTF-8, ou um ZIP com um único catálogo. O ficheiro deve conter túneis válidos.",
-  catalog_size: "Escolhe um ficheiro até 512 KiB com 1 a 1000 túneis.",
-  duplicate: "O grupo e o serviço já existem neste ficheiro.",
+    "Could not save. Check the file name and permissions.",
+  catalog_file: "Choose a UTF-8 CSV or TXT file, or a ZIP containing one valid catalog.",
+  catalog_size: "Choose a file up to 512 KiB with 1 to 1000 tunnels.",
+  duplicate: "This group and service already exist in the file.",
   invalid_row:
-    "Verifique os cinco campos de cada túnel e as portas entre 1 e 65535.",
-  json: "O JSON deve conter um túnel ou uma lista de túneis válidos.",
-  url: "Indique um endereço HTTP ou HTTPS válido.",
-  network: "A sincronização falhou. Verifique a origem e a ligação.",
-  backup: "Não existe uma cópia .bak deste CSV.",
-  active: "Desligue os túneis afetados antes de alterar a configuração.",
-  unchanged: "Não há alterações para guardar.",
-  interval: "O intervalo tem de estar entre 1 e 3600 segundos.",
-  height: "Escolha uma altura entre 48 e 400 píxeis.",
-  offline: "Motor indisponível. Verifique a instalação do TN-LX Desktop.",
-  protocol: "Resposta incompatível. Verifique a versão da aplicação.",
+    "Check all five fields and use ports between 1 and 65535.",
+  json: "JSON must contain a tunnel or a list of valid tunnels.",
+  url: "Enter a valid HTTPS URL.",
+  network: "Sync failed. Check the source and connection.",
+  backup: "No .bak backup exists for this CSV.",
+  active: "Disconnect affected tunnels before changing settings.",
+  unchanged: "No changes to save.",
+  interval: "Use an interval between 1 and 3600 seconds.",
+  height: "Choose a height between 48 and 400 pixels.",
+  offline: "Engine unavailable. Check your TN-LX Desktop installation.",
+  protocol: "Incompatible response. Check your app version.",
   timeout:
-    "O motor demorou a responder. Atualize para confirmar o estado antes de repetir.",
+    "Engine timed out. Refresh the status before retrying.",
   missing:
-    "Sem configuração. Para usar as definições SSH existentes, escolha a pasta de perfil com app_config.json e o CSV. Selecione apenas o CSV para manter o perfil atual.",
-  relative: "O caminho guardado é relativo. Escolha o CSV para esta sessão.",
-  profile: "Não foi possível ler app_config.json. Verifique a pasta do perfil.",
-  read: "Não foi possível ler o CSV ou a sobreposição local. Verifique os ficheiros.",
-  invalid: "Dados inválidos ou serviço ambíguo. Verifique a configuração.",
-  unavailable: "Não foi possível confirmar o estado. Volte a carregar a lista.",
-  stale: "A configuração mudou. Atualize e confirme novamente a seleção.",
-  limit: "O pedido ou a resposta excede o limite de 1 MiB.",
-  conflict: "Porta ocupada. A ligação existente foi preservada.",
+    "No configuration. Choose the profile folder containing app_config.json and the CSV to use existing SSH settings. Select just the CSV to keep your current profile.",
+  relative: "Saved path is relative. Choose a CSV for this session.",
+  profile: "Could not read app_config.json. Check the profile folder.",
+  read: "Could not read the CSV or local overlay. Check the files.",
+  invalid: "Invalid data or ambiguous service. Check settings.",
+  unavailable: "Could not confirm status. Reload the list.",
+  stale: "Configuration changed. Refresh and review your selection.",
+  limit: "Request or response exceeds 1 MiB.",
+  conflict: "Port busy. Existing connection preserved.",
   unsafe:
-    "Não foi possível confirmar a identidade do processo SSH. A ligação foi preservada.",
-  stop: "Não foi possível confirmar a paragem. Verifique o estado.",
-  identity: "Verifique a localização e as permissões da chave SSH.",
-  binary: "Instale o cliente OpenSSH e confirme que está disponível no PATH.",
-  host: "Verifique o servidor SSH configurado para este grupo.",
-  auth: "O servidor recusou a autenticação. Em Configuração SSH, confirma o utilizador e a chave. Se usas uma chave protegida, desbloqueia-a e ativa o agente SSH.",
-  agent_refused: "O agente SSH recusou a assinatura. Confirma que a chave está desbloqueada e autoriza a operação no teu gestor SSH.",
-  too_many_keys: "O servidor recusou demasiadas tentativas. Em Configuração SSH, escolhe a chave específica para este acesso.",
+    "Could not verify the SSH process. Existing connection preserved.",
+  stop: "Could not confirm shutdown. Check status.",
+  identity: "Check the SSH key location and permissions.",
+  binary: "Install OpenSSH and check that it is on your PATH.",
+  host: "Check the SSH server configured for this group.",
+  auth: "Authentication rejected. Check your username and key in SSH settings. Confirm your public key is registered. Unlock protected keys and enable the SSH agent.",
+  agent_refused: "SSH agent refused to sign. Unlock the key and approve the operation in your SSH manager.",
+  too_many_keys: "Too many authentication attempts. Select the specific key in SSH settings.",
   key_format:
-    "O OpenSSH não reconheceu a chave. Em Configuração SSH, escolhe a chave privada compatível com OpenSSH. O ficheiro .pub contém a chave pública.",
+    "OpenSSH could not recognize the key. Choose an OpenSSH private key in SSH settings. The .pub file contains the public key.",
   key_permissions:
-    "O OpenSSH recusou as permissões do ficheiro da chave. Pede à informática para verificar o acesso à tua chave privada.",
+    "OpenSSH rejected the key file permissions. Ask IT to check access to your private key.",
   host_changed:
-    "A chave do servidor SSH mudou. Interrompe a ligação e confirma a nova impressão digital com a equipa responsável.",
+    "SSH host key changed. Stop and verify the new fingerprint with your team.",
   host_unverified:
-    "O OpenSSH não conseguiu validar o servidor. Confirma o alias e a impressão digital com a equipa antes de voltar a ligar.",
-  uncertain: "Resultado por confirmar. Recarrega a lista antes de repetir.",
-  cancelled: "Cancelado",
-  ssh: "Verifique a ligação ao servidor e a autenticação SSH.",
-  tcp: "A porta local não respondeu ao teste TCP.",
-  unknown: "Estado indisponível. Atualize a lista.",
+    "OpenSSH could not verify the server. Confirm its alias and fingerprint with your team before reconnecting.",
+  uncertain: "Result unconfirmed. Reload the list before retrying.",
+  cancelled: "Canceled",
+  ssh: "Check your connection and SSH authentication.",
+  tcp: "Local port did not respond to the TCP test.",
+  unknown: "Status unavailable. Refresh the list.",
 };
 export const describe = (code: unknown) =>
   typeof code === "string" && Object.hasOwn(messages, code)

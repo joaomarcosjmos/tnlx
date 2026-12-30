@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BookOpen, Check, Map } from "lucide-react";
 import { localRequest } from "./local";
@@ -38,74 +39,74 @@ export function useTour() {
   return { open, show: () => setOpen(true), dismiss };
 }
 
-const steps = [
+const steps = () => ([
   [
     ".status-cards",
-    "Filtra por estado",
-    "Escolhe um cartão para filtrar a lista. Clica de novo para voltar a todos. Em Conflitos, usa Resolver para escolher outra porta local.",
+    t("Filter by status"),
+    t("Select a card to filter the list. Click it again to see all tunnels. Under Conflicts, choose Resolve to pick another local port."),
   ],
   [
     ".search",
-    "Encontra um serviço",
-    "Pesquisa pelo nome ou pela porta. Seleciona várias linhas para ligar, desligar ou testar os serviços em conjunto.",
+    t("Find a service"),
+    t("Search by name or port. Select multiple rows to connect, disconnect or test services together."),
   ],
   [
-    '[aria-label="Gestão"]',
-    "Configura o acesso",
-    "Em Gestão, abre o CSV da equipa e configura o servidor SSH. Podes usar um servidor diferente para cada grupo.",
+    '[data-tour="management"]',
+    t("Set up access"),
+    t("Open your team CSV in Management and configure SSH. You can use a different server for each group."),
   ],
   [
     ".refresh",
-    "Atualiza sem interromper",
-    "Recarregar relê o CSV e o estado das ligações. Para reiniciar ligações ativas, usa Gestão e confirma os serviços. Em Ajuda e tour, consulta os exemplos ou repete o tour.",
+    t("Refresh without disconnecting"),
+    t("Reload refreshes the CSV and connection status. To restart active connections, confirm the services in Management. Open Help and tour for examples or to replay the tour."),
   ],
-];
-const setup = [
+]);
+const setup = () => ([
   [
     ".message",
-    "Começa pelo teu perfil",
-    "Se já usas o TN-LX, escolhe a pasta com app_config.json e o CSV. Também podes criar uma configuração vazia.",
+    t("Start with your profile"),
+    t("If you already use TN-LX, choose the folder containing app_config.json and your CSV. You can also create an empty configuration."),
   ],
   [
-    '[aria-label="Ajuda e tour"]',
-    "Continua quando quiseres",
-    "Depois de abrir o perfil, configura o acesso SSH em Gestão. Volta a este tour para conhecer os filtros e as ações da lista.",
+    '[data-tour="help"]',
+    t("Continue anytime"),
+    t("After opening the profile, set up SSH in Management. Return to this tour to learn about filters and actions."),
   ],
-];
+]);
 function updateSteps(ready: boolean) {
-  const management = '[aria-label="Gestão"]';
+  const management = '[data-tour="management"]';
   return [
     [
       ".brand",
-      "Verifica a versão",
+      t("Check your version"),
       ready
-        ? "A versão aparece junto ao logótipo. Em Gestão, abre Aplicação TN-LX e escolhe Verificar versão. A consulta automática ocorre a cada 15 minutos e ao regressar, se passaram pelo menos 5 minutos."
-        : "A versão aparece junto ao logótipo. Abre o teu perfil ou cria uma configuração para aceder a Gestão. Em Aplicação TN-LX, escolhe Verificar versão.",
+        ? t("Find your version next to the logo. In Management, open TN-LX application and select Check version. Automatic checks run every 15 minutes and on return after at least 5 minutes.")
+        : t("Find your version next to the logo. Open or create a profile to access Management. Under TN-LX application, select Check version."),
     ],
     [
       ".brand",
-      "Quando aparecer Update",
-      "Após a verificação, clica em Update ao lado da versão ou em Atualizar agora no aviso. Revê as ligações ativas antes de confirmar o reinício. Se escolheres Mais tarde, o lançador atualiza na próxima abertura.",
+      t("When Update appears"),
+      t("Click Update beside the version or Update now in the notification. Review active connections before restarting. Choose Later to update at the next launch."),
     ],
     [
       ".brand",
-      "Prepara o OneDrive",
-      "Abre a pasta partilhada no OneDrive. Adiciona um atalho, se disponível, e confirma que catalogo.tnlx aparece no Explorador ou no Finder. Se só tiveres acesso pelo navegador, pede ao responsável uma cópia assinada.",
+      t("Prepare OneDrive"),
+      t("Open the shared OneDrive folder. Add a shortcut if available and check for catalogo.tnlx in File Explorer or Finder. If you only have browser access, ask the owner for a signed copy."),
     ],
     [
       management,
-      "Associa a pasta",
-      "Em Gestão, abre Catálogo privado e seleciona Procurar no OneDrive. Confere a conta e a pasta. Se necessário, usa Escolher pasta. Uma cópia manual só recebe novidades quando substituíres o ficheiro por uma versão mais recente.",
+      t("Link the folder"),
+      t("In Management, open Private catalog and select Search OneDrive. Check the account and folder or select Choose folder. For manual copies, replace the file to get updates."),
     ],
     [
       management,
-      "Confirma a origem",
-      "Confere a impressão digital com o responsável por outro canal. Se coincidir, revê as alterações e usa Configurar e adicionar ou Configurar catálogo. Se escolheste a pasta manualmente, usa Confirmar chave.",
+      t("Verify the source"),
+      t("Check the fingerprint with the owner through a separate channel. If it matches, review changes and select Set up and add or Set up catalog. For a manually selected folder, choose Confirm key."),
     ],
     [
       management,
-      "Mantém o catálogo atualizado",
-      "Com a lista aberta, o TN-LX verifica o ficheiro a cada minuto. Para consultar já, usa Verificar agora. Quando houver novidades, escolhe Ver alterações e depois Adicionar. Os túneis existentes são preservados e os conflitos ficam pendentes.",
+      t("Keep the catalog up to date"),
+      t("TN-LX checks the file every minute while the list is open. Select Check now to refresh. When updates appear, select View changes and Add. Existing tunnels are preserved and conflicts remain pending."),
     ],
   ];
 }
@@ -126,17 +127,17 @@ export function Tour({
   empty: boolean;
 }) {
   const list = updates ? updateSteps(ready) : !ready
-    ? setup
+    ? setup()
     : empty
       ? [
           [
             ".message",
-            "Adiciona um serviço",
-            "Usa Novo túnel para criar o primeiro serviço ou importa uma lista JSON. Revê os destinos antes de guardar.",
+            t("Add a service"),
+            t("Choose New tunnel to create your first service or import a JSON list. Review destinations before saving."),
           ],
-          ...steps.slice(2),
+          ...steps().slice(2),
         ]
-      : steps;
+      : steps();
   const [index, setIndex] = useState(0);
   const [selector, title, copy] = list[index];
   const ref = useRef<HTMLDialogElement>(null);
@@ -214,9 +215,9 @@ export function Tour({
       <span className="spot" aria-hidden="true" />
       <section className="tour-head">
         <Map size={18} />
-        {updates ? "Atualizações e catálogo" : "Tour guiado"}
+        {updates ? t("Updates and catalog") : t("Guided tour")}
         <span>
-          {index + 1} de {list.length}
+          {index + 1} {t("of")} {list.length}
         </span>
       </section>
       <section aria-live="polite">
@@ -226,7 +227,7 @@ export function Tour({
       {!updates && (
         <button className="tour-help" onClick={help}>
           <BookOpen size={15} />
-          Abrir guia rápido
+          {t("Open quick guide")}
         </button>
       )}
       <section className="steps">
@@ -235,14 +236,14 @@ export function Tour({
         ))}
       </section>
       <section className="tour-actions">
-        <button onClick={dismiss}>{updates ? "Sair do tour" : "Saltar tour"}</button>
+        <button onClick={dismiss}>{updates ? t("Exit tour") : t("Skip tour")}</button>
         {index > 0 && (
-          <button aria-label="Anterior" onClick={previous}>
-            Anterior
+          <button aria-label={t("Previous")} onClick={previous}>
+            {t("Previous")}
           </button>
         )}
         <button className="metal" onClick={next}>
-          {last ? (manage ? "Abrir Gestão" : "Concluir") : "Seguinte"}
+          {last ? (manage ? t("Open Management") : t("Finish")) : t("Next")}
           {last && <Check size={16} />}
         </button>
       </section>

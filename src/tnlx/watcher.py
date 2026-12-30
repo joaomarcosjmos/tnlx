@@ -20,10 +20,10 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
 from urllib.request import Request
 
 from tnlx import state
+from tnlx.infrastructure.https_io import valid_https_url
 from tnlx.infrastructure.profile_store import load_app_config
 from tnlx.constants import CSV_DEFAULT, SSH_HOST_DEFAULT
 from tnlx.infrastructure.csv_catalog import default_local_overlay_path, load_tunnels_layered, load_tunnels_from_csv
@@ -31,7 +31,7 @@ from tnlx.infrastructure.csv_catalog import default_local_overlay_path, load_tun
 
 # Indirection so tests can monkeypatch urlopen at module level.
 def _urlopen(req, timeout: Optional[float] = None):
-    from urllib.request import urlopen as _real_urlopen
+    from tnlx.infrastructure.https_io import open_https as _real_urlopen
     return _real_urlopen(req, timeout=timeout)
 
 
@@ -103,10 +103,9 @@ def diff_states(prev: StateMap, curr: StateMap) -> List[dict]:
 def post_to_webhook(url: str, payload: dict, timeout: float = 5.0) -> bool:
     """POST `payload` as JSON to `url`. Returns True on 2xx, False otherwise.
 
-    Only http/https URLs are attempted — anything else (file://, gopher://, …)
-    is refused so a stray webhook config can't turn into a local-scheme SSRF.
+    Only approved HTTPS endpoints are supported. Redirects on POST are refused.
     """
-    if urlparse(url).scheme.lower() not in ("http", "https"):
+    if not valid_https_url(url):
         return False
     body = json.dumps(payload).encode("utf-8")
     req = Request(
@@ -146,7 +145,7 @@ def run_watch(
         "event": "watch_started",
         "interval_seconds": interval,
         "tunnels": len(initial),
-        "webhook": webhook,
+        "webhook_enabled": valid_https_url(webhook),
         "group_filter": group,
         "timestamp": _now_iso(),
     })
@@ -155,14 +154,13 @@ def run_watch(
         "tunnels": list(initial.values()),
         "timestamp": _now_iso(),
     })
-    if webhook and urlparse(webhook).scheme.lower() != "https":
+    if webhook and not valid_https_url(webhook):
         on_event({
             "event": "webhook_insecure",
-            "message": ("webhook is not https; internal tunnel topology "
-                        "(IPs, ports, services) is sent in cleartext"),
-            "webhook": webhook,
+            "message": "Webhook rejected. A valid HTTPS URL is required.",
             "timestamp": _now_iso(),
         })
+        webhook = None
 
     if once:
         on_event({"event": "watch_stopped", "iterations": 1})

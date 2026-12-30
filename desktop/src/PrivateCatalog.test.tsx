@@ -30,7 +30,7 @@ it("applies only the proposed additions with one click", async () => {
       exclusive={async (run) => run()}
     />
   );
-  fireEvent.click(await screen.findByText("Adicionar 1 túnel"));
+  fireEvent.click(await screen.findByText("Add 1 tunnel"));
   await vi.waitFor(() =>
     expect(apply).toHaveBeenCalledWith({ revision: "done" })
   );

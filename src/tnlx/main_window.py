@@ -1,4 +1,4 @@
-"""Janela principal do gerenciador de túneis SSH (CustomTkinter)."""
+"""Main window of the CustomTkinter SSH tunnel manager."""
 
 import sys
 from datetime import datetime
@@ -41,8 +41,8 @@ from tnlx.theme import (
     get_theme_tokens,
 )
 
-# Filtro da lista: quando o toggle está desligado, mostra todos os grupos.
-FILTER_ALL_PLACEHOLDER = "(todos)"
+# Show all groups when the filter is off.
+FILTER_ALL_PLACEHOLDER = "(all)"
 
 
 class TunnelApp(ctk.CTk):
@@ -54,7 +54,7 @@ class TunnelApp(ctk.CTk):
     ):
         super().__init__()
 
-        self.title("TN-LX · túneis SSH")
+        self.title("TN-LX · SSH tunnels")
         self.geometry("1000x620")
         self.minsize(800, 500)
 
@@ -81,7 +81,7 @@ class TunnelApp(ctk.CTk):
 
         err = self._load_tunnels()
         if err and not self._suppress_startup_csv_error(err):
-            messagebox.showerror("Erro ao carregar CSV", err)
+            messagebox.showerror("Error loading CSV", err)
 
         self._create_widgets()
         self._populate_tree()
@@ -93,14 +93,14 @@ class TunnelApp(ctk.CTk):
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         self._bind_shortcuts()
 
-        # Primeiro arranque sem CSV: perguntar se quer abrir um existente
+        # Offer to open an existing CSV on first launch.
         if not self.tunnels and not Path(self.csv_path).exists():
             self.after(200, self._prompt_open_csv_on_first_run)
 
     def _header_text(self) -> str:
-        parts = [f"Arquivo: {self.csv_path}", f"SSH host: {self.ssh_host}"]
+        parts = [f"File: {self.csv_path}", f"SSH host: {self.ssh_host}"]
         if self.ssh_identity_file:
-            parts.append(f"Chave: {self.ssh_identity_file}")
+            parts.append(f"Key: {self.ssh_identity_file}")
         return "  |  ".join(parts)
 
     def _bind_shortcuts(self) -> None:
@@ -111,23 +111,23 @@ class TunnelApp(ctk.CTk):
         self.bind("<Control-o>", lambda _e: self.open_csv_file())
 
     def _prompt_open_csv_on_first_run(self) -> None:
-        """Pergunta, no primeiro arranque, se o utilizador quer abrir um CSV existente."""
+        """Ask whether to open an existing CSV on first launch."""
         answer = messagebox.askyesno(
-            "Abrir ficheiro de túneis",
-            "Não foi encontrado nenhum ficheiro de túneis.\n\n"
-            "Deseja abrir um ficheiro CSV existente?\n\n"
-            "(«Não» para começar com uma lista vazia)",
+            "Open tunnel file",
+            "No tunnel file found.\n\n"
+            "Open an existing CSV file?\n\n"
+            "(Choose No to start with an empty list)",
         )
         if answer:
             self.open_csv_file()
 
     def open_csv_file(self) -> None:
-        """Abre um selector de ficheiro para escolher um CSV de túneis."""
+        """Choose a tunnel CSV file."""
         path = filedialog.askopenfilename(
-            title="Abrir ficheiro de túneis",
+            title="Open tunnel file",
             filetypes=[
-                ("Ficheiros CSV", "*.csv"),
-                ("Todos os ficheiros", "*.*"),
+                ("CSV files", "*.csv"),
+                ("All files", "*.*"),
             ],
             initialdir=str(Path(self.csv_path).parent),
         )
@@ -137,17 +137,17 @@ class TunnelApp(ctk.CTk):
         self.csv_path = path
         save_app_config(csv_path=path)
         self.header_var.set(self._header_text())
-        self.append_log(f"CSV alterado para: {path}", TAG_INFO)
+        self.append_log(f"CSV changed to: {path}", TAG_INFO)
         self.reload_csv(silent=True)
 
     def _update_window_title(self, active: int) -> None:
         if active:
-            self.title(f"TN-LX · túneis SSH  [{active} ativo(s)]")
+            self.title(f"TN-LX · SSH tunnels  [{active} active]")
         else:
-            self.title("TN-LX · túneis SSH")
+            self.title("TN-LX · SSH tunnels")
 
     def _visible_filter_group(self) -> Optional[str]:
-        """Se definido, só essas linhas aparecem na árvore."""
+        """Limit the tree to the selected group when a filter is active."""
         if not self.filter_list_enabled.get():
             return None
         g = self.list_filter_var.get().strip()
@@ -178,7 +178,7 @@ class TunnelApp(ctk.CTk):
         err = save_app_config(gui_auto_reconnect=self.reconnect_var.get())
         if err:
             self.append_log(
-                f"Não foi possível gravar a preferência de reconexão: {err}",
+                f"Could not save reconnection preference: {err}",
                 TAG_ERRO,
             )
 
@@ -199,7 +199,7 @@ class TunnelApp(ctk.CTk):
                 pass
 
     def _sync_ctk_theme_colors(self, d: bool) -> None:
-        """Atualiza fundos CTk/tk após mudar tema (transparent fica preso ao modo escuro)."""
+        """Refresh both Tk and CTk backgrounds after a theme change."""
         tok = get_theme_tokens(d)
         self._main_frame.configure(fg_color=tok.bg)
         for attr in (
@@ -253,7 +253,7 @@ class TunnelApp(ctk.CTk):
                 pass
         if getattr(self, "_active_title_lbl", None):
             self._active_title_lbl.configure(text_color=tok.fg)
-        # ComboBoxes e checkbox da barra de ferramentas
+        # Toolbar selectors and checkbox
         try:
             self.list_filter_combo.configure(
                 fg_color=tok.secondary_btn_bg,
@@ -278,7 +278,7 @@ class TunnelApp(ctk.CTk):
     def _on_dark_toggle(self):
         d = self.dark_mode.get()
         if save_app_config(dark_mode=d):
-            return  # erro ao gravar — mantém UI
+            return  # Keep the current interface if saving fails.
         configure_ctk_appearance(d)
         apply_tnlx_theme(self, dark=d)
         update_header_colors(self._main_frame, d)
@@ -299,16 +299,16 @@ class TunnelApp(ctk.CTk):
             insertbackground=_tok.log_fg,
         )
         self._populate_tree()
-        self._last_running_sig = ()  # forçar barra de ativos a repintar com o novo tema
+        self._last_running_sig = ()  # Redraw the active tunnel list with the new theme.
         self._update_status_counter()
 
     @staticmethod
     def _group_item_id(group: str) -> str:
-        """iid estável para o nó-pai do grupo (evita colisões com índices numéricos)."""
+        """Build a stable group identifier distinct from numeric row IDs."""
         return "grp:" + group
 
     def _group_order_from_csv(self) -> List[str]:
-        """Ordem dos grupos = primeira ocorrência no CSV (não ordenar alfabeticamente)."""
+        """Preserve the order in which groups first appear in the CSV."""
         seen: List[str] = []
         for t in self.tunnels:
             if t.group not in seen:
@@ -331,11 +331,11 @@ class TunnelApp(ctk.CTk):
     def _restart_tunnels_matching_snapshot(
         self, snapshot: List[Tuple[str, str, str, str, str]]
     ) -> int:
-        """Reinicia túneis que estavam ativos antes de um recarregar CSV / config."""
+        """Restart tunnels that were active before the configuration reload."""
         if not snapshot:
             return 0
         self.append_log(
-            "A reiniciar túneis que estavam ativos antes da operação…",
+            "Restarting previously active tunnels…",
             TAG_INFO,
         )
         restarted = 0
@@ -348,25 +348,25 @@ class TunnelApp(ctk.CTk):
                 ok, msg = tunnel.start()
                 if ok:
                     restarted += 1
-                    self._set_row_status_safe(idx, "● Ativo", "ativo")
+                    self._set_row_status_safe(idx, "Active", "active")
                     self.append_log(
-                        f"Túnel reiniciado: {tunnel.group}/{tunnel.service}  "
+                        f"Tunnel restarted: {tunnel.group}/{tunnel.service}  "
                         f"localhost:{tunnel.local_port} -> "
                         f"{tunnel.remote_ip}:{tunnel.remote_port}",
                         TAG_OK,
                     )
                 else:
-                    self._set_row_status_safe(idx, "✗ Erro ao reiniciar", "erro")
+                    self._set_row_status_safe(idx, "Restart failed", "erro")
                     self.append_log(
-                        f"Falha ao reiniciar {tunnel.group}/{tunnel.service}: {msg}",
+                        f"Failed to restart {tunnel.group}/{tunnel.service}: {msg}",
                         TAG_ERRO,
                     )
                 break
             if not matched:
                 g, s, _, _, _ = sig
                 self.append_log(
-                    f"Túnel em execução anteriormente não encontrado no CSV: "
-                    f"{g}/{s} (portas ou linha alteradas).",
+                    f"Previous active tunnel missing from CSV: "
+                    f"{g}/{s} (ports or row changed).",
                     TAG_INFO,
                 )
         return restarted
@@ -382,14 +382,14 @@ class TunnelApp(ctk.CTk):
 
     @staticmethod
     def _suppress_startup_csv_error(err: str) -> bool:
-        """Primeiro arranque sem CSV: não bloquear com messagebox."""
+        """Allow first launch without a CSV or a blocking dialog."""
         low = err.lower()
         if "não encontrado" in low or "not found" in low or "no such file" in low:
             return True
         return False
 
     def _needs_ssh_banner(self) -> bool:
-        """Aviso até host diferente do default e chave privada indicada."""
+        """Show setup guidance until the host and key are configured."""
         host = (self.ssh_host or "").strip()
         key = (self.ssh_identity_file or "").strip()
         if host == SSH_HOST_DEFAULT:
@@ -418,14 +418,14 @@ class TunnelApp(ctk.CTk):
         def on_ok() -> None:
             self.reload_csv(silent=True)
             self.append_log(
-                "Túneis importados a partir de JSON e CSV guardado.",
+                "Imported tunnels from JSON and saved CSV.",
                 TAG_OK,
             )
 
         ImportJsonWindow(self, self.csv_path, on_success=on_ok)
 
     # ------------------------------------------------------------------
-    # Construção da interface
+    # Interface layout
     # ------------------------------------------------------------------
 
     def _create_widgets(self) -> None:
@@ -446,7 +446,7 @@ class TunnelApp(ctk.CTk):
         self._banner_tunnel_lbl = ctk.CTkLabel(
             self._banner_tunnel_frame,
             text=(
-                "Ainda não há túneis. Cole um JSON com a lista de túneis ou edite o CSV à mão."
+                "No tunnels yet. Paste a JSON tunnel list or edit the CSV manually."
             ),
             text_color=muted_text_color(d),
             anchor="w",
@@ -459,13 +459,13 @@ class TunnelApp(ctk.CTk):
         bf = self._banner_tunnel_btn_row
         ctk.CTkButton(
             bf,
-            text="Configurar túneis (JSON)",
+            text="Set up tunnels (JSON)",
             command=self._open_import_json_window,
             **primary_button_kwargs(),
         ).pack(side=tk.LEFT, padx=(0, 6))
         ctk.CTkButton(
             bf,
-            text="Editar túneis (CSV)",
+            text="Edit tunnels (CSV)",
             command=self.open_tunnel_editor,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT)
@@ -474,7 +474,7 @@ class TunnelApp(ctk.CTk):
         self._banner_ssh_lbl = ctk.CTkLabel(
             self._banner_ssh_frame,
             text=(
-                "Configure o host SSH e o ficheiro de chave privada antes de iniciar túneis."
+                "Configure the SSH host and private key before starting tunnels."
             ),
             text_color=muted_text_color(d),
             anchor="w",
@@ -484,7 +484,7 @@ class TunnelApp(ctk.CTk):
         self._banner_ssh_lbl.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
         ctk.CTkButton(
             self._banner_ssh_frame,
-            text="Abrir configuração",
+            text="Open settings",
             command=self.open_settings,
             **primary_button_kwargs(),
         ).pack(side=tk.RIGHT)
@@ -509,7 +509,7 @@ class TunnelApp(ctk.CTk):
         self._theme_checkboxes = []
         _fcb = ctk.CTkCheckBox(
             filter_bar,
-            text="Só mostrar o grupo:",
+            text="Show only group:",
             variable=self.filter_list_enabled,
             command=self._on_filter_toggle,
             text_color=tok.fg,
@@ -529,13 +529,13 @@ class TunnelApp(ctk.CTk):
 
         ctk.CTkLabel(
             filter_bar,
-            text="(desligado = ver STG, TST, PRD, etc.)",
+            text="(off = show STG, TST, PRD, etc.)",
             text_color=muted_text_color(d),
         ).pack(side=tk.LEFT, padx=(0, 8))
 
         _rcb = ctk.CTkCheckBox(
             filter_bar,
-            text="Reconectar se cair (só GUI)",
+            text="Reconnect on failure (GUI only)",
             variable=self.reconnect_var,
             command=self._on_reconnect_toggle,
             text_color=tok.fg,
@@ -551,14 +551,14 @@ class TunnelApp(ctk.CTk):
         self._active_block.pack(fill=tk.X, padx=8, pady=(6, 2))
         self._active_title_lbl = ctk.CTkLabel(
             self._active_block,
-            text="Túneis ativos",
+            text="Active tunnels",
             anchor="w",
             font=FONT_TITLE,
             text_color=tok.fg,
         )
         self._active_title_lbl.pack(anchor="w", padx=4, pady=(0, 4))
-        # O CTkScrollableFrame tende a expandir em altura; um tk.Frame com altura
-        # fixa + pack_propagate(False) força o tamanho configurável (px) a ser respeitado.
+        # Constrain the scrollable frame so it respects the configured height.
+        # The outer frame prevents child widgets from expanding the list.
         self._active_scroll_wrap = tk.Frame(
             self._active_block,
             height=int(self._active_area_height_px),
@@ -575,7 +575,7 @@ class TunnelApp(ctk.CTk):
 
         self._tree_section_title = ctk.CTkLabel(
             tree_outer,
-            text="Todos os túneis  (Ctrl+clique para selecionar)",
+            text="All tunnels (Ctrl+click to select)",
             anchor="w",
             text_color=tok.fg,
         )
@@ -593,13 +593,13 @@ class TunnelApp(ctk.CTk):
             selectmode="extended",
         )
 
-        self.tree.heading("#0", text="Grupo / serviço", anchor=tk.W)
+        self.tree.heading("#0", text="Group / service", anchor=tk.W)
         self.tree.column("#0", width=200, anchor=tk.W, stretch=True)
 
         col_cfg = [
-            ("grupo", "Grupo", 90, tk.CENTER),
+            ("grupo", "Group", 90, tk.CENTER),
             ("local", "Local", 150, tk.CENTER),
-            ("remoto", "Remoto", 200, tk.CENTER),
+            ("remoto", "Remote", 200, tk.CENTER),
             ("status", "Status", 100, tk.CENTER),
         ]
         for col, heading, width, anchor in col_cfg:
@@ -613,7 +613,7 @@ class TunnelApp(ctk.CTk):
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         vsb.pack(side=tk.RIGHT, fill=tk.Y)
 
-        # Scroll horizontal: janela estreita não esconde grupo/stop/start grupo
+        # Keep group controls accessible in narrow windows.
         group_scroll = ctk.CTkScrollableFrame(
             main_frame,
             orientation="horizontal",
@@ -623,7 +623,7 @@ class TunnelApp(ctk.CTk):
         self._group_scroll = group_scroll
         group_scroll.pack(fill=tk.X, pady=(6, 0))
 
-        ctk.CTkLabel(group_scroll, text="Grupo:", text_color=tok.fg).pack(
+        ctk.CTkLabel(group_scroll, text="Group:", text_color=tok.fg).pack(
             side=tk.LEFT, padx=(4, 4), pady=4
         )
 
@@ -639,14 +639,14 @@ class TunnelApp(ctk.CTk):
 
         ctk.CTkButton(
             group_scroll,
-            text="▶  start grupo",
+            text="Start group",
             command=self.start_group,
             **primary_button_kwargs(),
         ).pack(side=tk.LEFT, padx=(0, 5), pady=4)
 
         ctk.CTkButton(
             group_scroll,
-            text="■  stop grupo",
+            text="Stop group",
             command=self.stop_group,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT, padx=5, pady=4)
@@ -662,63 +662,63 @@ class TunnelApp(ctk.CTk):
 
         ctk.CTkButton(
             btn_scroll,
-            text="▶  start selecionados",
+            text="Start selected",
             command=self.start_selected,
             **primary_button_kwargs(),
         ).pack(side=tk.LEFT, padx=(4, 5))
 
         ctk.CTkButton(
             btn_scroll,
-            text="■  stop selecionados",
+            text="Stop selected",
             command=self.stop_selected,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT, padx=5)
 
         ctk.CTkButton(
             btn_scroll,
-            text="■■ stop todos",
+            text="Stop all",
             command=self.stop_all,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT, padx=5)
 
         ctk.CTkButton(
             btn_scroll,
-            text="📂 abrir CSV",
+            text="Open CSV",
             command=self.open_csv_file,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT, padx=5)
 
         ctk.CTkButton(
             btn_scroll,
-            text="⟳  recarregar csv",
+            text="Reload CSV",
             command=self.reload_csv,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT, padx=5)
 
         ctk.CTkButton(
             btn_scroll,
-            text="✎  editar túneis",
+            text="Edit tunnels",
             command=self.open_tunnel_editor,
             **primary_button_kwargs(),
         ).pack(side=tk.LEFT, padx=5)
 
         ctk.CTkButton(
             btn_scroll,
-            text="⎘  importar JSON",
+            text="Import JSON",
             command=self._open_import_json_window,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT, padx=5)
 
         ctk.CTkButton(
             btn_scroll,
-            text="⚙  configuração",
+            text="Settings",
             command=self.open_settings,
             **secondary_button_kwargs(d),
         ).pack(side=tk.LEFT, padx=5)
 
         _dcb = ctk.CTkCheckBox(
             btn_scroll,
-            text="modo escuro",
+            text="Dark mode",
             variable=self.dark_mode,
             command=self._on_dark_toggle,
             text_color=tok.fg,
@@ -726,7 +726,7 @@ class TunnelApp(ctk.CTk):
         _dcb.pack(side=tk.LEFT, padx=(12, 8))
         self._theme_checkboxes.append(_dcb)
 
-        self.status_var = tk.StringVar(value="0 túneis ativos")
+        self.status_var = tk.StringVar(value="0 active tunnels")
         status_row = ctk.CTkFrame(main_frame, fg_color=tok.bg)
         self._status_row = status_row
         status_row.pack(fill=tk.X, pady=(2, 0))
@@ -796,7 +796,7 @@ class TunnelApp(ctk.CTk):
                 continue
             gid = self._group_item_id(g)
             n = len(indices)
-            n_label = f"{n} túnel" if n == 1 else f"{n} túneis"
+            n_label = f"{n} tunnel" if n == 1 else f"{n} tunnels"
             self.tree.insert(
                 "",
                 tk.END,
@@ -838,14 +838,14 @@ class TunnelApp(ctk.CTk):
     def _status_text_for_tunnel(self, idx: int) -> str:
         t = self.tunnels[idx]
         if not t.is_running:
-            return "● Inativo"
-        return "● Ativo"
+            return "Inactive"
+        return "Active"
 
     def _tag_for_tunnel_state(self, idx: int) -> str:
         t = self.tunnels[idx]
         if t.is_running:
-            return "ativo"
-        return "inativo"
+            return "active"
+        return "inactive"
 
     def _set_row_status_safe(self, idx: int, status: str, tag: str):
         iid = str(idx)
@@ -865,7 +865,7 @@ class TunnelApp(ctk.CTk):
         self.log_text.configure(state="disabled")
 
     # ------------------------------------------------------------------
-    # Status na Treeview
+    # Tree view status
     # ------------------------------------------------------------------
 
     def _set_row_status(self, iid: str, status: str, tag: str):
@@ -885,7 +885,7 @@ class TunnelApp(ctk.CTk):
 
     def _update_status_counter(self):
         count = sum(1 for t in self.tunnels if t.is_running)
-        self.status_var.set(f"{count} túnel(is) ativo(s)")
+        self.status_var.set(f"{count} active tunnel(s)")
         self._update_window_title(count)
         sig = self._running_signature()
         if sig != self._last_running_sig:
@@ -904,7 +904,7 @@ class TunnelApp(ctk.CTk):
         if not running:
             ctk.CTkLabel(
                 scroll,
-                text="Nenhum túnel ativo.",
+                text="No active tunnels.",
                 text_color=muted_text_color(d),
                 anchor="w",
             ).pack(anchor="w", padx=6, pady=4)
@@ -928,7 +928,7 @@ class TunnelApp(ctk.CTk):
             ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=8, pady=6)
             ctk.CTkButton(
                 row,
-                text="Parar",
+                text="Stop",
                 width=70,
                 command=lambda i=idx: self._stop_tunnel_by_idx(i),
                 **secondary_button_kwargs(d),
@@ -942,12 +942,12 @@ class TunnelApp(ctk.CTk):
             self._update_status_counter()
             return
         self.append_log(
-            f"Encerrando (lista de ativos): {tunnel.group}/{tunnel.service}",
+            f"Stopping (active list): {tunnel.group}/{tunnel.service}",
             TAG_STOP,
         )
         tunnel.stop()
         self._cancel_reconnect_timer_for_idx(idx)
-        self._set_row_status_safe(idx, "● Inativo", "inativo")
+        self._set_row_status_safe(idx, "Inactive", "inactive")
         self._update_status_counter()
 
     def _apply_active_area_height(self) -> None:
@@ -969,7 +969,7 @@ class TunnelApp(ctk.CTk):
         self._watch_after_id = self.after(2000, self._watch_tunnels)
 
     def _schedule_tunnel_reconnect(self, idx: int, attempt: int = 0) -> None:
-        """Reconexão automática apenas na GUI; backoff exponencial até 60 s."""
+        """Retry disconnected GUI sessions with exponential backoff capped at 60 seconds."""
         if not self.reconnect_var.get() or not self.winfo_exists():
             return
         if idx < 0 or idx >= len(self.tunnels):
@@ -996,8 +996,8 @@ class TunnelApp(ctk.CTk):
         self._reconnect_after_ids[idx] = aid
         sec = max(1, delay_ms // 1000)
         self.append_log(
-            f"Reconexão de {tunnel.group}/{tunnel.service} agendada daqui a ~{sec}s "
-            f"(tentativa {attempt + 1})…",
+            f"Reconnecting {tunnel.group}/{tunnel.service} scheduled in ~{sec}s "
+            f"(attempt {attempt + 1})…",
             TAG_INFO,
         )
 
@@ -1012,25 +1012,25 @@ class TunnelApp(ctk.CTk):
         if tunnel.is_running:
             return
         if not self.reconnect_var.get():
-            self._set_row_status_safe(idx, "● Inativo", "inativo")
+            self._set_row_status_safe(idx, "Inactive", "inactive")
             return
 
-        self._set_row_status_safe(idx, "⏳ A reconectar…", "inativo")
+        self._set_row_status_safe(idx, "Reconnecting…", "inactive")
         self.update_idletasks()
         ok, msg = tunnel.start()
         if ok:
-            self._set_row_status_safe(idx, "● Ativo", "ativo")
+            self._set_row_status_safe(idx, "Active", "active")
             self.append_log(
-                f"Túnel recuperado após queda: {tunnel.group}/{tunnel.service}  "
+                f"Tunnel recovered after disconnect: {tunnel.group}/{tunnel.service}  "
                 f"localhost:{tunnel.local_port} -> {tunnel.remote_ip}:{tunnel.remote_port}",
                 TAG_OK,
             )
             self._update_status_counter()
             return
 
-        self._set_row_status_safe(idx, "✗ Reconexão falhou", "erro")
+        self._set_row_status_safe(idx, "Reconnection failed", "erro")
         self.append_log(
-            f"Falha na reconexão de {tunnel.group}/{tunnel.service}: {msg}",
+            f"Could not reconnect {tunnel.group}/{tunnel.service}: {msg}",
             TAG_ERRO,
         )
         self._update_status_counter()
@@ -1044,15 +1044,15 @@ class TunnelApp(ctk.CTk):
                 if tunnel.sync_state():
                     if tunnel._user_requested_stop:
                         tunnel._user_requested_stop = False
-                        self._set_row_status_safe(idx, "● Inativo", "inativo")
+                        self._set_row_status_safe(idx, "Inactive", "inactive")
                         continue
                     detail = tunnel._last_stderr
                     if detail and len(detail) > 200:
                         detail = detail[:200] + "…"
                     extra = f" — {detail}" if detail else ""
-                    self._set_row_status_safe(idx, "● Caído", "erro")
+                    self._set_row_status_safe(idx, "Disconnected", "erro")
                     self.append_log(
-                        f"Túnel encerrado (processo ssh terminou): "
+                        f"Tunnel closed (ssh exited): "
                         f"{tunnel.group}/{tunnel.service}{extra}",
                         TAG_ERRO,
                     )
@@ -1064,7 +1064,7 @@ class TunnelApp(ctk.CTk):
                 self._schedule_tunnel_watch()
 
     # ------------------------------------------------------------------
-    # Ações
+    # Actions
     # ------------------------------------------------------------------
 
     def open_tunnel_editor(self):
@@ -1087,7 +1087,7 @@ class TunnelApp(ctk.CTk):
         self._apply_active_area_height()
         self.header_var.set(self._header_text())
         self.append_log(
-            "Configuração guardada. A recarregar lista de túneis…",
+            "Settings saved. Reloading tunnel list…",
             TAG_INFO,
         )
         self.reload_csv(silent=True)
@@ -1096,9 +1096,9 @@ class TunnelApp(ctk.CTk):
         selected = self.tree.selection()
         if not selected:
             messagebox.showinfo(
-                "Nenhum túnel selecionado",
-                "Selecione pelo menos um túnel na tabela para iniciar.\n"
-                "(Use Ctrl+clique para múltipla seleção)",
+                "No tunnel selected",
+                "Select at least one tunnel to start.\n"
+                "(Ctrl+click to select multiple tunnels)",
             )
             return
 
@@ -1110,27 +1110,27 @@ class TunnelApp(ctk.CTk):
 
             if tunnel.is_running:
                 self.append_log(
-                    f"[AVISO] {tunnel.group}/{tunnel.service} já está ativo, pulando.",
+                    f"[WARNING] {tunnel.group}/{tunnel.service} already active, skipping.",
                     TAG_INFO,
                 )
                 continue
 
-            self._set_row_status(iid, "⏳ Iniciando...", "inativo")
+            self._set_row_status(iid, "Starting...", "inactive")
             self.update_idletasks()
 
             ok, msg = tunnel.start()
             if ok:
                 started += 1
-                self._set_row_status(iid, "● Ativo", "ativo")
+                self._set_row_status(iid, "Active", "active")
                 self.append_log(
-                    f"Túnel iniciado: {tunnel.group}/{tunnel.service}  "
+                    f"Tunnel started: {tunnel.group}/{tunnel.service}  "
                     f"localhost:{tunnel.local_port} -> {tunnel.remote_ip}:{tunnel.remote_port}",
                     TAG_OK,
                 )
             else:
-                self._set_row_status(iid, "✗ Erro", "erro")
+                self._set_row_status(iid, "Error", "erro")
                 self.append_log(
-                    f"Falha ao iniciar {tunnel.group}/{tunnel.service}: {msg}",
+                    f"Could not start {tunnel.group}/{tunnel.service}: {msg}",
                     TAG_ERRO,
                 )
 
@@ -1138,23 +1138,23 @@ class TunnelApp(ctk.CTk):
 
         if started:
             messagebox.showinfo(
-                "Túneis iniciados",
-                f"{started} túnel(is) iniciado(s) com sucesso.\n"
-                "Eles ficarão ativos enquanto este app estiver aberto.",
+                "Tunnels started",
+                f"{started} tunnel(s) started.\n"
+                "They stay active while this app is open.",
             )
         else:
             messagebox.showwarning(
-                "Nenhum túnel iniciado",
-                "Nenhum túnel foi iniciado com sucesso.\n"
-                "Verifique o log abaixo para detalhes.",
+                "No tunnels started",
+                "Could not start any tunnels.\n"
+                "Check the log below for details.",
             )
 
     def stop_selected(self):
         selected = self.tree.selection()
         if not selected:
             messagebox.showinfo(
-                "Nenhum túnel selecionado",
-                "Selecione pelo menos um túnel na tabela para parar.",
+                "No tunnel selected",
+                "Select at least one tunnel to stop.",
             )
             return
 
@@ -1166,13 +1166,13 @@ class TunnelApp(ctk.CTk):
 
             if not tunnel.is_running:
                 self.append_log(
-                    f"[AVISO] {tunnel.group}/{tunnel.service} já está inativo, pulando.",
+                    f"[WARNING] {tunnel.group}/{tunnel.service} already inactive, skipping.",
                     TAG_INFO,
                 )
                 continue
 
             self.append_log(
-                f"Encerrando túnel: {tunnel.group}/{tunnel.service}",
+                f"Stopping tunnel: {tunnel.group}/{tunnel.service}",
                 TAG_STOP,
             )
             tunnel.stop()
@@ -1180,28 +1180,28 @@ class TunnelApp(ctk.CTk):
                 self._cancel_reconnect_timer_for_idx(int(iid))
             except ValueError:
                 pass
-            self._set_row_status(iid, "● Inativo", "inativo")
+            self._set_row_status(iid, "Inactive", "inactive")
             stopped += 1
 
         self._update_status_counter()
 
         if stopped:
             messagebox.showinfo(
-                "Túneis parados",
-                f"{stopped} túnel(is) parado(s) com sucesso.",
+                "Tunnels stopped",
+                f"{stopped} tunnel(s) stopped.",
             )
         else:
             messagebox.showinfo(
-                "Nenhum túnel ativo",
-                "Os túneis selecionados já estão inativos.",
+                "No active tunnels",
+                "Selected tunnels are already inactive.",
             )
 
     def start_group(self):
         group = self.group_var.get()
         if not group:
             messagebox.showinfo(
-                "Grupo não selecionado",
-                "Selecione um grupo no combobox antes de iniciar.",
+                "No group selected",
+                "Select a group before starting.",
             )
             return
 
@@ -1212,40 +1212,40 @@ class TunnelApp(ctk.CTk):
         ]
         if not tunnels_in_group:
             messagebox.showinfo(
-                "Grupo vazio",
-                f"Nenhum túnel encontrado no grupo '{group}'.",
+                "Empty group",
+                f"No tunnels found in group '{group}'.",
             )
             return
 
         self.append_log(
-            f"Iniciando todos os túneis do grupo '{group}'...", TAG_INFO
+            f"Starting all tunnels in group '{group}'...", TAG_INFO
         )
 
         started = 0
         for idx, tunnel in tunnels_in_group:
             if tunnel.is_running:
                 self.append_log(
-                    f"[AVISO] {tunnel.group}/{tunnel.service} já está ativo, pulando.",
+                    f"[WARNING] {tunnel.group}/{tunnel.service} already active, skipping.",
                     TAG_INFO,
                 )
                 continue
 
-            self._set_row_status_safe(idx, "⏳ Iniciando...", "inativo")
+            self._set_row_status_safe(idx, "Starting...", "inactive")
             self.update_idletasks()
 
             ok, msg = tunnel.start()
             if ok:
                 started += 1
-                self._set_row_status_safe(idx, "● Ativo", "ativo")
+                self._set_row_status_safe(idx, "Active", "active")
                 self.append_log(
-                    f"Túnel iniciado: {tunnel.group}/{tunnel.service}  "
+                    f"Tunnel started: {tunnel.group}/{tunnel.service}  "
                     f"localhost:{tunnel.local_port} -> {tunnel.remote_ip}:{tunnel.remote_port}",
                     TAG_OK,
                 )
             else:
-                self._set_row_status_safe(idx, "✗ Erro", "erro")
+                self._set_row_status_safe(idx, "Error", "erro")
                 self.append_log(
-                    f"Falha ao iniciar {tunnel.group}/{tunnel.service}: {msg}",
+                    f"Could not start {tunnel.group}/{tunnel.service}: {msg}",
                     TAG_ERRO,
                 )
 
@@ -1253,23 +1253,23 @@ class TunnelApp(ctk.CTk):
 
         if started:
             messagebox.showinfo(
-                "Grupo iniciado",
-                f"{started} túnel(is) do grupo '{group}' iniciado(s) com sucesso.\n"
-                "Eles ficarão ativos enquanto este app estiver aberto.",
+                "Group started",
+                f"{started} tunnel(s) in group '{group}' started.\n"
+                "They stay active while this app is open.",
             )
         else:
             messagebox.showwarning(
-                "Nenhum túnel iniciado",
-                f"Nenhum túnel do grupo '{group}' foi iniciado com sucesso.\n"
-                "Verifique o log abaixo para detalhes.",
+                "No tunnels started",
+                f"No tunnels in group '{group}' started successfully.\n"
+                "Check the log below for details.",
             )
 
     def stop_group(self):
         group = self.group_var.get()
         if not group:
             messagebox.showinfo(
-                "Grupo não selecionado",
-                "Selecione um grupo no combobox antes de parar.",
+                "No group selected",
+                "Select a group before stopping.",
             )
             return
 
@@ -1283,25 +1283,25 @@ class TunnelApp(ctk.CTk):
         for idx, tunnel in tunnels_in_group:
             if tunnel.is_running:
                 self.append_log(
-                    f"Encerrando túnel: {tunnel.group}/{tunnel.service}",
+                    f"Stopping tunnel: {tunnel.group}/{tunnel.service}",
                     TAG_STOP,
                 )
                 tunnel.stop()
                 self._cancel_reconnect_timer_for_idx(idx)
-                self._set_row_status_safe(idx, "● Inativo", "inativo")
+                self._set_row_status_safe(idx, "Inactive", "inactive")
                 stopped += 1
 
         self._update_status_counter()
 
         if stopped:
             messagebox.showinfo(
-                "Grupo parado",
-                f"{stopped} túnel(is) do grupo '{group}' parado(s) com sucesso.",
+                "Group stopped",
+                f"{stopped} tunnel(s) in group '{group}' stopped.",
             )
         else:
             messagebox.showinfo(
-                "Nenhum ativo",
-                f"Não há túneis ativos no grupo '{group}' no momento.",
+                "None active",
+                f"No active tunnels in group '{group}' at this time.",
             )
 
     def stop_all(self):
@@ -1310,28 +1310,28 @@ class TunnelApp(ctk.CTk):
         for idx, tunnel in enumerate(self.tunnels):
             if tunnel.is_running:
                 self.append_log(
-                    f"Encerrando túnel: {tunnel.group}/{tunnel.service}",
+                    f"Stopping tunnel: {tunnel.group}/{tunnel.service}",
                     TAG_STOP,
                 )
             tunnel.stop()
             self._cancel_reconnect_timer_for_idx(idx)
-            self._set_row_status_safe(idx, "● Inativo", "inativo")
+            self._set_row_status_safe(idx, "Inactive", "inactive")
 
         self._update_status_counter()
 
         if any_running:
-            messagebox.showinfo("Túneis parados", "Todos os túneis foram parados.")
+            messagebox.showinfo("Tunnels stopped", "All tunnels stopped.")
         else:
-            messagebox.showinfo("Nenhum ativo", "Não há túneis ativos no momento.")
+            messagebox.showinfo("None active", "No active tunnels at this time.")
 
     def reload_csv(self, silent: bool = False):
-        self.append_log("Recarregando CSV e parando túneis atuais...", TAG_INFO)
+        self.append_log("Reloading CSV and stopping current tunnels...", TAG_INFO)
         self._cancel_pending_reconnect_timers()
         snapshot = self._snapshot_running_tunnel_signatures()
         n_prev = len(snapshot)
         if n_prev:
             self.append_log(
-                f"A parar {n_prev} túnel(is) antes de recarregar o ficheiro…",
+                f"Stopping {n_prev} tunnel(s) before reloading…",
                 TAG_INFO,
             )
 
@@ -1351,21 +1351,21 @@ class TunnelApp(ctk.CTk):
         self._update_setup_banners()
 
         if err:
-            messagebox.showerror("Erro ao carregar CSV", err)
-            self.append_log(f"Erro ao recarregar CSV: {err}", TAG_ERRO)
+            messagebox.showerror("Error loading CSV", err)
+            self.append_log(f"Error reloading CSV: {err}", TAG_ERRO)
             return
 
         self.append_log(
-            f"CSV recarregado — {len(self.tunnels)} túnel(is) carregado(s).", TAG_INFO
+            f"CSV reloaded. {len(self.tunnels)} tunnel(s) loaded.", TAG_INFO
         )
         if not silent:
             body = (
-                f"Arquivo de túneis recarregado com sucesso.\n"
-                f"{len(self.tunnels)} túnel(is) disponível(is)."
+                f"Tunnel file reloaded.\n"
+                f"{len(self.tunnels)} tunnel(s) available."
             )
             if restarted:
-                body += f"\n\n{restarted} túnel(is) ativo(s) anteriormente foram reiniciados."
-            messagebox.showinfo("CSV recarregado", body)
+                body += f"\n\n{restarted} previously active tunnel(s) restarted."
+            messagebox.showinfo("CSV reloaded", body)
 
     def on_close(self):
         if self._watch_after_id is not None:
@@ -1375,20 +1375,14 @@ class TunnelApp(ctk.CTk):
                 pass
             self._watch_after_id = None
         self._cancel_pending_reconnect_timers()
-        self.append_log("Fechando aplicação. Parando todos os túneis...", TAG_INFO)
+        self.append_log("Closing application. Stopping all tunnels...", TAG_INFO)
         for tunnel in self.tunnels:
             tunnel.stop()
         self.destroy()
 
 
 def main():
-    """
-    Uso:
-      python -m tnlx
-        - usa data/tuneis.csv; host/chave em data/app_config.json (se existir)
-
-      python -m tnlx caminho/para/tuneis.csv outro_host_ssh
-    """
+    """Launch the desktop window with an optional CSV path and SSH host override."""
     from tnlx.infrastructure.profile_store import resolve_startup_ssh
 
     argv_csv = sys.argv[1] if len(sys.argv) > 1 else None

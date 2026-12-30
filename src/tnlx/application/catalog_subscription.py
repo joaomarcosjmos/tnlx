@@ -153,7 +153,7 @@ def main():
 
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-    parser = argparse.ArgumentParser(description="Assinar catálogo com chave privada em base64 na entrada padrão")
+    parser = argparse.ArgumentParser(description="Sign a catalog using a base64 private key from standard input")
     parser.add_argument("csv", type=Path)
     parser.add_argument("version", type=int)
     parser.add_argument("folder", type=Path)

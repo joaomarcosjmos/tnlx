@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -131,6 +132,23 @@ def _row_from_body(body: TunnelBody) -> dict:
 def create_app(csv_path: Optional[str] = None) -> FastAPI:
     csv_path = csv_path or CSV_DEFAULT
     app = FastAPI(title="tnlx", docs_url="/api/docs", redoc_url=None)
+
+    @app.middleware("http")
+    async def require_local_request(request: Request, call_next):
+        hosts = request.headers.getlist("host")
+        if (
+            request.client is None
+            or request.client.host not in ("127.0.0.1", "::1")
+            or len(hosts) != 1
+            or not re.fullmatch(r"(?:127[.]0[.]0[.]1|localhost|\[::1\])(?::[0-9]{1,5})?", hosts[0])
+        ):
+            return JSONResponse({"error": "local_only"}, status_code=403)
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            origins = request.headers.getlist("origin")
+            if origins not in ([], [f"http://{hosts[0]}"]):
+                return JSONResponse({"error": "invalid_origin"}, status_code=403)
+        return await call_next(request)
+
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 
     # Last probe result per (group, service), filled by POST /api/check and

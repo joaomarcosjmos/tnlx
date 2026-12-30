@@ -121,7 +121,7 @@ class TestBuildSshCmd:
             local_port="17017", remote_ip="192.0.2.4", remote_port="27017",
             ssh_host="bastion")._build_ssh_cmd()
         assert "-L" in cmd
-        assert "17017:192.0.2.4:27017" in cmd
+        assert "127.0.0.1:17017:192.0.2.4:27017" in cmd
         assert "bastion" in cmd
 
     def test_host_preceded_by_double_dash(self):

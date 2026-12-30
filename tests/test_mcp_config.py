@@ -248,7 +248,8 @@ def test_preserve_private_settings_when_editing_web(profile, tmp_path):
     source = tmp_path / "tuneis.csv"
     source.write_text(CSV)
     profile.write_text('{"custom":"SECRET","webhook_url":"https://example.test/SECRET"}')
-    with TestClient(create_app(csv_path=str(source))) as client:
+    with TestClient(create_app(csv_path=str(source)), base_url="http://127.0.0.1",
+                    client=("127.0.0.1", 50000)) as client:
         result = client.patch("/api/config", json={"refresh_interval": 10})
         assert result.status_code == 200 and "SECRET" not in result.text
     assert json.loads(profile.read_text())["custom"] == "SECRET"
@@ -335,7 +336,7 @@ def test_real_stdio(tmp_path, packaged):
             check=True,
         )
         status = json.loads(check.stdout)
-        assert status["ssh_required"] and status["tunnel_count"] == 0 and status["tools"] >= 16
+        assert status["ssh_required"] and status["tunnel_count"] == 0 and status["tools"] == 4
         assert not (tmp_path / "app_config.json").exists()
         params = StdioServerParameters(**shared)
 
@@ -343,36 +344,20 @@ def test_real_stdio(tmp_path, packaged):
         async with stdio_client(params) as streams, ClientSession(*streams) as client:
             await client.initialize()
             names = {t.name for t in (await client.list_tools()).tools}
-            assert {
-                "config_get",
-                "config_prepare",
-                "config_apply",
-                "config_cancel",
-                "tunnels_prepare",
-                "setup_status",
-            } <= names
+            assert names == {"setup_status", "config_get", "ssh_diagnose_local", "tunnels_status"}
 
-            async def call(name, **args):
-                result = await client.call_tool(name, args)
+            async def call(name):
+                result = await client.call_tool(name, {})
                 assert not result.isError, result
                 return ok(json.loads(result.content[0].text))
 
             assert not (await call("config_get"))["initialized"]
-            for name, args in [
-                ("tunnels_prepare", {"operation": "initialize"}),
-                ("tunnels_prepare", {"operation": "add", "row": ROW}),
-                ("config_prepare", {"patch": {"ssh_host": "gateway", "default_group": "DEV"}}),
-            ]:
-                plan = await call(name, **args)
-                await call("config_apply", token=plan["token"], confirm=True)
-            assert (await call("tunnels_list"))[0]["service"] == "db"
-            assert (await call("config_get"))["ssh_host"] == "gateway"
-            summary = await call("setup_status")
-            assert not summary["ssh_required"] and summary["tunnel_count"] == 1
-            assert "gateway" not in str(summary) and "db" not in str(summary)
+            assert (await call("setup_status"))["tunnel_count"] == 0
+            assert not (await call("ssh_diagnose_local"))["authentication_tested"]
 
     asyncio.run(run())
-    assert (tmp_path / "app_config.json").exists()
+    assert not (tmp_path / "app_config.json").exists()
+    assert not (tmp_path / "tuneis.csv").exists()
 
 
 def test_assisted_setup_lists_only_literal_aliases_on_request(tmp_path, monkeypatch):

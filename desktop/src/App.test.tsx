@@ -24,12 +24,12 @@ it("offers the host from a simple SSH command without applying it automatically"
   await screen.findByText("Cache");
   mock.mockResolvedValueOnce({ ok: true, ssh_host: "", jump_hosts: {} });
   fireEvent.keyDown(window, { ctrlKey: true, key: "," });
-  const field = await screen.findByLabelText("Servidor SSH");
+  const field = await screen.findByLabelText("SSH server");
   fireEvent.change(field, { target: { value: "ssh ana@lab.test" } });
   expect(
-    (screen.getByText("Rever alterações") as HTMLButtonElement).disabled,
+    (screen.getByText("Review changes") as HTMLButtonElement).disabled,
   ).toBe(true);
-  fireEvent.click(screen.getByText("Usar ana@lab.test"));
+  fireEvent.click(screen.getByText("Use ana@lab.test"));
   expect((field as HTMLInputElement).value).toBe("ana@lab.test");
   expect(mock.mock.calls.map(([cmd]) => cmd)).toEqual(["snapshot", "tools"]);
 });
@@ -37,9 +37,9 @@ it("guides the creation of a first service in an empty CSV", async () => {
   localStorage.clear();
   mock.mockResolvedValue({ ...snapshot, rows: [] });
   render(<App />);
-  await screen.findByText("Saltar tour");
-  expect(screen.getByText("Adiciona um serviço")).toBeTruthy();
-  expect(screen.queryByText("Filtra por estado")).toBeNull();
+  await screen.findByText("Skip tour");
+  expect(screen.getByText("Add a service")).toBeTruthy();
+  expect(screen.queryByText("Filter by status")).toBeNull();
 });
 it("includes pending reconnections in Stop all", async () => {
   mock.mockResolvedValue({
@@ -48,15 +48,15 @@ it("includes pending reconnections in Stop all", async () => {
   });
   render(<App />);
   await screen.findByText("DB");
-  fireEvent.click(screen.getByText("Parar todos"));
-  expect(screen.getByRole("button", { name: "Desligar 1 túnel" })).toBeTruthy();
+  fireEvent.click(screen.getByText("Stop all"));
+  expect(screen.getByRole("button", { name: "Disconnect 1 tunnel" })).toBeTruthy();
 });
 it("loads and previews the selected CSV layer", async () => {
   render(<App />);
   await screen.findByText("Cache");
-  fireEvent.click(screen.getByLabelText("Gestão"));
+  fireEvent.click(screen.getByLabelText("Management"));
   mock.mockResolvedValueOnce({ ok: true, text: "LAB;DB;1234;db.test;22" });
-  fireEvent.click(screen.getByText("Editar CSV"));
+  fireEvent.click(screen.getByText("Edit CSV"));
   const field = await screen.findByDisplayValue("LAB;DB;1234;db.test;22");
   fireEvent.change(field, { target: { value: "LAB;DB;5555;db.test;22" } });
   mock.mockResolvedValueOnce({
@@ -65,7 +65,7 @@ it("loads and previews the selected CSV layer", async () => {
     file: "demo.csv",
     changes: ["Alterar LAB / DB"],
   });
-  fireEvent.click(screen.getByText("Rever alterações"));
+  fireEvent.click(screen.getByText("Review changes"));
   await screen.findByText("Alterar LAB / DB");
   expect(mock).toHaveBeenCalledWith("prepare", {
     kind: "document",
@@ -79,41 +79,41 @@ it("offers a separate, cancellable reload with restart", async () => {
   await screen.findByText("DB");
   fireEvent.keyDown(window, { key: "F5" });
   await waitFor(() => expect(mock).toHaveBeenCalledTimes(2));
-  fireEvent.click(screen.getByLabelText("Gestão"));
-  expect(screen.getByText("Editar CSV")).toBeTruthy();
-  fireEvent.click(screen.getByText("Recarregar e reiniciar"));
+  fireEvent.click(screen.getByLabelText("Management"));
+  expect(screen.getByText("Edit CSV")).toBeTruthy();
+  fireEvent.click(screen.getByText("Reload and restart"));
   expect(
-    await screen.findByRole("button", { name: "Reiniciar 1 túnel" }),
+    await screen.findByRole("button", { name: "Restart 1 tunnel" }),
   ).toBeTruthy();
-  fireEvent.click(screen.getByText("Cancelar"));
+  fireEvent.click(screen.getByText("Cancel"));
   expect(mock.mock.calls.every(([cmd]) => cmd === "snapshot")).toBe(true);
 });
 it("refreshes explicitly and selects individual services", async () => {
   render(<App />);
   await screen.findByText("Cache");
-  fireEvent.click(screen.getByRole("button", { name: "Recarregar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reload" }));
   await waitFor(() => expect(mock).toHaveBeenCalledTimes(2));
-  fireEvent.click(screen.getByLabelText("Selecionar DB LAB"));
-  fireEvent.click(screen.getByText("Ligar selecionados"));
-  expect(screen.getByRole("button", { name: "Ligar 1 túnel" })).toBeTruthy();
-  fireEvent.click(screen.getByText("Cancelar"));
+  fireEvent.click(screen.getByLabelText("Select DB LAB"));
+  fireEvent.click(screen.getByText("Connect selected"));
+  expect(screen.getByRole("button", { name: "Connect 1 tunnel" })).toBeTruthy();
+  fireEvent.click(screen.getByText("Cancel"));
   expect(mock.mock.calls.every(([cmd]) => cmd === "snapshot")).toBe(true);
 });
 it("previews a removal before the explicit write", async () => {
   render(<App />);
   await screen.findByText("Cache");
   fireEvent.click(screen.getByText("DB"));
-  fireEvent.click(screen.getByLabelText("Editar DB LAB"));
+  fireEvent.click(screen.getByLabelText("Edit DB LAB"));
   mock.mockResolvedValueOnce({
     ok: true,
     token: "test",
     file: "demo.csv",
-    changes: ["Remover LAB / DB"],
+    changes: ["Remove LAB / DB"],
   });
-  fireEvent.click(screen.getByText("Remover"));
-  await screen.findByText("Remover LAB / DB");
+  fireEvent.click(screen.getByText("Remove"));
+  await screen.findByText("Remove LAB / DB");
   expect(mock.mock.calls.some(([cmd]) => cmd === "commit")).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: "Confirmar alterações" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm changes" }));
   await waitFor(() =>
     expect(mock).toHaveBeenCalledWith("commit", { token: "test" }),
   );
@@ -125,18 +125,18 @@ it("exposes all-group stop and the original management tools", async () => {
   });
   render(<App />);
   await screen.findByText("Cache");
-  fireEvent.click(screen.getByText("Parar todos"));
+  fireEvent.click(screen.getByText("Stop all"));
   expect(
-    screen.getByRole("button", { name: "Desligar 3 túneis" }),
+    screen.getByRole("button", { name: "Disconnect 3 tunnels" }),
   ).toBeTruthy();
-  fireEvent.click(screen.getByText("Cancelar"));
-  fireEvent.click(screen.getByLabelText("Gestão"));
+  fireEvent.click(screen.getByText("Cancel"));
+  fireEvent.click(screen.getByLabelText("Management"));
   for (const name of [
-    "Novo túnel",
-    "Importar JSON",
-    "Sincronizar CSV",
-    "Configuração SSH",
-    "Restaurar cópia",
+    "New tunnel",
+    "Import JSON",
+    "Sync CSV",
+    "SSH settings",
+    "Restore backup",
   ])
     expect(screen.getAllByText(name).length).toBeGreaterThan(0);
 });
@@ -189,8 +189,8 @@ it("reports partial failures for visible targets", async () => {
   render(<App />);
   await screen.findByText("Cache");
   fireEvent.click(screen.getByRole("button", { name: /^LAB/ }));
-  fireEvent.click(screen.getByLabelText("Selecionar visíveis"));
-  fireEvent.click(screen.getByText("Ligar selecionados"));
+  fireEvent.click(screen.getByLabelText("Select visible rows"));
+  fireEvent.click(screen.getByText("Connect selected"));
   mock.mockResolvedValueOnce({
     ok: true,
     results: [
@@ -198,7 +198,7 @@ it("reports partial failures for visible targets", async () => {
       { ...rows[1], action: "failed", reason: "ssh" },
     ],
   });
-  fireEvent.click(screen.getByRole("button", { name: "Ligar 2 túneis" }));
+  fireEvent.click(screen.getByRole("button", { name: "Connect 2 tunnels" }));
   await waitFor(() =>
     expect(mock).toHaveBeenCalledWith("operate", {
       op: "up",
@@ -209,24 +209,24 @@ it("reports partial failures for visible targets", async () => {
       ],
     }),
   );
-  expect(await screen.findByText("Repetir falhas")).toBeTruthy();
+  expect(await screen.findByText("Retry failed")).toBeTruthy();
 });
 it("offers recovery on failure and never retries a mutation", async () => {
   mock.mockRejectedValueOnce("offline");
   render(<App />);
-  fireEvent.click(await screen.findByText("Tentar novamente"));
+  fireEvent.click(await screen.findByText("Retry"));
   await screen.findByText("Cache");
   expect(mock.mock.calls.every(([cmd]) => cmd === "snapshot")).toBe(true);
 });
 it("distinguishes an empty file from an empty search and locks conflicts", async () => {
   render(<App />);
   await screen.findByText("Cache");
-  expect(screen.queryByLabelText("Desligar API TST")).toBeNull();
+  expect(screen.queryByLabelText("Disconnect API TST")).toBeNull();
   fireEvent.change(screen.getByRole("searchbox"), {
     target: { value: "absent" },
   });
-  expect(screen.getByText("Sem resultados")).toBeTruthy();
-  fireEvent.click(screen.getByText("Limpar filtros"));
+  expect(screen.getByText("No results")).toBeTruthy();
+  fireEvent.click(screen.getByText("Clear filters"));
   expect(screen.getByText("Cache")).toBeTruthy();
 });
 
@@ -245,8 +245,8 @@ it("keeps the active profile and filters on cancellation, including during a pol
     )
     .mockResolvedValueOnce(null);
   fireEvent(window, new Event("focus"));
-  fireEvent.click(screen.getByLabelText("Escolher origem"));
-  fireEvent.click(screen.getByText("Escolher CSV"));
+  fireEvent.click(screen.getByLabelText("Choose source"));
+  fireEvent.click(screen.getByText("Choose CSV"));
   finish(snapshot);
   await waitFor(() =>
     expect(mock).toHaveBeenCalledWith("select_source", { kind: "csv" }),
@@ -259,17 +259,17 @@ it("rejects confirmation if an identical tunnel was replaced during refresh", as
   const active = { ...rows[0], state: "up", instance: "first" };
   mock.mockResolvedValueOnce({ ...snapshot, rows: [active] });
   render(<App />);
-  fireEvent.click(await screen.findByLabelText("Desligar DB LAB"));
+  fireEvent.click(await screen.findByLabelText("Disconnect DB LAB"));
   mock.mockResolvedValueOnce({
     ...snapshot,
     rows: [{ ...active, instance: "second" }],
   });
   fireEvent(window, new Event("focus"));
-  await screen.findByText(/seleção mudou/);
+  await screen.findByText(/Selection changed/);
   expect(
     (
       screen.getByRole("button", {
-        name: "Desligar 1 túnel",
+        name: "Disconnect 1 tunnel",
       }) as HTMLButtonElement
     ).disabled,
   ).toBe(true);
@@ -282,12 +282,12 @@ it("retains configuration and disables effects when reduced motion is requested"
   });
   render(<App />);
   await screen.findByText("Cache");
-  fireEvent.click(screen.getByLabelText("Aparência"));
+  fireEvent.click(screen.getByLabelText("Appearance"));
   expect(
-    (screen.getByLabelText("Retomar animações") as HTMLButtonElement).disabled,
+    (screen.getByLabelText("Resume animations") as HTMLButtonElement).disabled,
   ).toBe(true);
   fireEvent.click(screen.getByText("Liquid Glass"));
-  fireEvent.click(screen.getByRole("button", { name: "Claro" }));
+  fireEvent.click(screen.getByRole("button", { name: "Light" }));
   expect(screen.getByText("Cache")).toBeTruthy();
   expect(mock.mock.calls.every(([cmd]) => cmd === "snapshot")).toBe(true);
 });
@@ -299,40 +299,40 @@ it("filters one list from the status cards and clears the active filter", async 
   });
   render(<App />);
   await screen.findByText("Cache");
-  expect(screen.queryByText(/^Túneis ativos/)).toBeNull();
-  fireEvent.click(screen.getByText("Ativos"));
+  expect(screen.queryByText(/^Active tunnels/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Active\s*\d/ }));
   expect(screen.queryByText("Cache")).toBeNull();
-  expect(screen.getByLabelText("Desligar DB LAB")).toBeTruthy();
-  fireEvent.click(screen.getByLabelText("Mostrar todos os estados"));
+  expect(screen.getByLabelText("Disconnect DB LAB")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("Show all statuses"));
   expect(screen.getByText("Cache")).toBeTruthy();
-  expect(screen.queryByLabelText("Estado")).toBeNull();
+  expect(screen.queryByLabelText("Status")).toBeNull();
 });
 it("explains SSH and edits hosts by group without losing other assignments", async () => {
   render(<App />);
   await screen.findByText("Cache");
-  fireEvent.click(screen.getByLabelText("Gestão"));
-  expect(screen.getByText(/Mantém as ligações/)).toBeTruthy();
-  expect(screen.queryByText("Recarregar e reiniciar")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Management"));
+  expect(screen.getByText(/Keep connections open/)).toBeTruthy();
+  expect(screen.queryByText("Reload and restart")).toBeNull();
   mock.mockResolvedValueOnce({
     ok: true,
     ssh_host: "myhost",
     jump_hosts: { OLD: "backup" },
   });
-  fireEvent.click(screen.getByText("Configuração SSH"));
-  await screen.findByText(/utilizador@servidor/);
-  expect(screen.queryByText(/por grupo em JSON/)).toBeNull();
-  fireEvent.click(screen.getByText("Servidores por grupo"));
-  fireEvent.change(screen.getByLabelText("Servidor de LAB"), {
+  fireEvent.click(screen.getByText("SSH settings"));
+  await screen.findByText(/user@server/);
+  expect(screen.queryByText(/by group in JSON/)).toBeNull();
+  fireEvent.click(screen.getByText("Servers by group"));
+  fireEvent.change(screen.getByLabelText("Server for LAB"), {
     target: { value: "new-host" },
   });
   mock.mockResolvedValueOnce({
     ok: true,
     token: "one",
     file: "app_config.json",
-    changes: ["Bastiões por grupo"],
+    changes: ["Bastions by group"],
   });
-  fireEvent.click(screen.getByText("Rever alterações"));
-  await screen.findByText("Bastiões por grupo");
+  fireEvent.click(screen.getByText("Review changes"));
+  await screen.findByText("Bastions by group");
   expect(mock).toHaveBeenCalledWith("prepare", {
     revision: "r",
     kind: "settings",
@@ -342,20 +342,20 @@ it("explains SSH and edits hosts by group without losing other assignments", asy
 it("guides the first visit, remembers dismissal and allows replay without acting", async () => {
   localStorage.clear();
   const first = render(<App />);
-  await screen.findByText("Saltar tour");
-  fireEvent.click(screen.getByText("Seguinte"));
-  expect(screen.getByText("2 de 4")).toBeTruthy();
-  fireEvent.click(screen.getByText("Anterior"));
-  fireEvent.click(screen.getByText("Saltar tour"));
+  await screen.findByText("Skip tour");
+  fireEvent.click(screen.getByText("Next"));
+  expect(screen.getByText("2 of 4")).toBeTruthy();
+  fireEvent.click(screen.getByText("Previous"));
+  fireEvent.click(screen.getByText("Skip tour"));
   first.unmount();
   render(<App />);
   await screen.findByText("Cache");
-  expect(screen.queryByText("Saltar tour")).toBeNull();
-  fireEvent.click(screen.getByLabelText("Ajuda e tour"));
-  fireEvent.click(screen.getByText("Tour guiado"));
-  for (let i = 0; i < 3; i++) fireEvent.click(screen.getByText("Seguinte"));
-  fireEvent.click(screen.getByText("Concluir"));
-  expect(screen.queryByText("Saltar tour")).toBeNull();
+  expect(screen.queryByText("Skip tour")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Help and tour"));
+  fireEvent.click(screen.getByText("Guided tour"));
+  for (let i = 0; i < 3; i++) fireEvent.click(screen.getByText("Next"));
+  fireEvent.click(screen.getByText("Finish"));
+  expect(screen.queryByText("Skip tour")).toBeNull();
   expect(mock.mock.calls.every(([cmd]) => cmd === "snapshot")).toBe(true);
 });
 it("selects visible services only and resets selection on search", async () => {
@@ -364,14 +364,14 @@ it("selects visible services only and resets selection on search", async () => {
   fireEvent.keyDown(window, { ctrlKey: true, key: "k" });
   const input = screen.getByRole("searchbox");
   expect(document.activeElement).toBe(input);
-  fireEvent.click(screen.getByLabelText("Selecionar DB LAB"));
+  fireEvent.click(screen.getByLabelText("Select DB LAB"));
   fireEvent.change(input, { target: { value: "Cache" } });
-  expect(screen.queryByText("Ligar selecionados")).toBeNull();
-  expect(screen.queryByText("Ligar inativos")).toBeNull();
-  fireEvent.click(screen.getByLabelText("Selecionar visíveis"));
-  fireEvent.click(screen.getByText("Ligar selecionados"));
-  expect(screen.getByRole("button", { name: "Ligar 1 túnel" })).toBeTruthy();
-  expect(screen.queryByText(/oculto/)).toBeNull();
+  expect(screen.queryByText("Connect selected")).toBeNull();
+  expect(screen.queryByText("Connect inactive")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Select visible rows"));
+  fireEvent.click(screen.getByText("Connect selected"));
+  expect(screen.getByRole("button", { name: "Connect 1 tunnel" })).toBeTruthy();
+  expect(screen.queryByText(/hidden/)).toBeNull();
 });
 it("protects external sessions and gives production context", async () => {
   mock.mockResolvedValue({
@@ -383,10 +383,10 @@ it("protects external sessions and gives production context", async () => {
   });
   render(<App />);
   await screen.findByText("Cache");
-  expect(screen.getByText("Externo")).toBeTruthy();
-  expect(screen.queryByLabelText("Desligar DB LAB")).toBeNull();
-  fireEvent.click(screen.getByLabelText("Ligar Cache PRD"));
-  expect(screen.getByText(/produção/i)).toBeTruthy();
+  expect(screen.getAllByText("External")[0]).toBeTruthy();
+  expect(screen.queryByLabelText("Disconnect DB LAB")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Connect Cache PRD"));
+  expect(screen.getByText(/production/i)).toBeTruthy();
 });
 it("shows compact filters and edits from detail", async () => {
   const { container } = render(<App />);
@@ -395,8 +395,8 @@ it("shows compact filters and edits from detail", async () => {
   expect(screen.queryByText("Destino")).toBeNull();
   fireEvent.click(screen.getByText("DB"));
   expect(screen.getByText(/db.test:22/)).toBeTruthy();
-  fireEvent.click(screen.getByLabelText("Editar DB LAB"));
-  expect(screen.getByText("Remover")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("Edit DB LAB"));
+  expect(screen.getByText("Remove")).toBeTruthy();
 });
 it("cancels the unsent part of a batch", async () => {
   mock.mockResolvedValue({
@@ -408,16 +408,16 @@ it("cancels the unsent part of a batch", async () => {
   });
   render(<App />);
   await screen.findByText("db0");
-  fireEvent.click(screen.getByLabelText("Selecionar visíveis"));
-  fireEvent.click(screen.getByText("Ligar selecionados"));
+  fireEvent.click(screen.getByLabelText("Select visible rows"));
+  fireEvent.click(screen.getByText("Connect selected"));
   let finish!: (r: unknown) => void;
   mock.mockReturnValueOnce(
     new Promise((resolve) => {
       finish = resolve;
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Ligar 6 túneis" }));
-  fireEvent.click(await screen.findByText("Cancelar restantes"));
+  fireEvent.click(screen.getByRole("button", { name: "Connect 6 tunnels" }));
+  fireEvent.click(await screen.findByText("Cancel remaining"));
   finish({
     ok: true,
     results: Array.from({ length: 4 }, (_, i) => ({
@@ -426,17 +426,17 @@ it("cancels the unsent part of a batch", async () => {
       action: "started",
     })),
   });
-  await screen.findByText(/db5.*Cancelado/);
+  await screen.findByText(/db5.*Canceled/);
   expect(mock.mock.calls.filter(([cmd]) => cmd === "operate")).toHaveLength(1);
 });
 
 it("checks application releases independently of the CSV", async () => {
   render(<App />);
   await screen.findByText("Cache");
-  fireEvent.click(screen.getByLabelText("Gestão"));
+  fireEvent.click(screen.getByLabelText("Management"));
   mock.mockResolvedValueOnce({ ok: true, version: "1.10.0" });
-  fireEvent.click(screen.getByText("Verificar versão"));
-  await screen.findByText(/1.10.0 disponível/);
+  fireEvent.click(screen.getByText("Check version"));
+  await screen.findByText(/1.10.0 available/);
   expect(mock.mock.calls.map(([cmd]) => cmd)).toEqual(["snapshot", "tools"]);
 });
 it("keeps earlier outcomes if a later batch loses its reply", async () => {
@@ -447,19 +447,19 @@ it("keeps earlier outcomes if a later batch loses its reply", async () => {
   mock.mockResolvedValue({ ...snapshot, rows: batch });
   render(<App />);
   await screen.findByText("db0");
-  fireEvent.click(screen.getByLabelText("Selecionar visíveis"));
-  fireEvent.click(screen.getByText("Ligar selecionados"));
+  fireEvent.click(screen.getByLabelText("Select visible rows"));
+  fireEvent.click(screen.getByText("Connect selected"));
   mock
     .mockResolvedValueOnce({
       ok: true,
       results: batch.slice(0, 4).map((r) => ({ ...r, action: "started" })),
     })
     .mockRejectedValueOnce("timeout");
-  fireEvent.click(screen.getByRole("button", { name: "Ligar 9 túneis" }));
-  await screen.findByText(/db0.*Arranque solicitado/);
-  expect(screen.getByText(/db4.*Resultado por confirmar/)).toBeTruthy();
-  expect(screen.getByText(/db8.*Cancelado/)).toBeTruthy();
-  expect(screen.queryByText("Repetir falhas")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Connect 9 tunnels" }));
+  await screen.findByText(/db0.*Start requested/);
+  expect(screen.getByText(/db4.*Result unconfirmed/)).toBeTruthy();
+  expect(screen.getByText(/db8.*Canceled/)).toBeTruthy();
+  expect(screen.queryByText("Retry failed")).toBeNull();
   expect(mock.mock.calls.filter(([cmd]) => cmd === "operate")).toHaveLength(2);
 });
 
@@ -471,20 +471,20 @@ it("explains an occupied port and previews a personal alternative before writing
   };
   mock.mockResolvedValue({ ...snapshot, rows: [conflict] });
   render(<App />);
-  fireEvent.click(await screen.findByLabelText("Resolver API TST"));
-  expect(screen.getByText(/porta 4402 já está em uso/i)).toBeTruthy();
-  fireEvent.click(screen.getByText("Usar porta 4444"));
-  expect((screen.getByLabelText("Porta local") as HTMLInputElement).value).toBe(
+  fireEvent.click(await screen.findByLabelText("Resolve API TST"));
+  expect(screen.getByText(/port 4402 is in use/i)).toBeTruthy();
+  fireEvent.click(screen.getByText("Use port 4444"));
+  expect((screen.getByLabelText("Local port") as HTMLInputElement).value).toBe(
     "4444",
   );
   mock.mockResolvedValueOnce({
     ok: true,
     file: "demo.local.csv",
     token: "port",
-    changes: ["Porta local de 4402 para 4444"],
+    changes: ["Local port from 4402 to 4444"],
   });
-  fireEvent.click(screen.getByText("Rever alterações"));
-  await screen.findByText("Porta local de 4402 para 4444");
+  fireEvent.click(screen.getByText("Review changes"));
+  await screen.findByText("Local port from 4402 to 4444");
   expect(mock).toHaveBeenCalledWith("prepare", {
     kind: "edit",
     revision: "r",
@@ -495,7 +495,7 @@ it("explains an occupied port and previews a personal alternative before writing
     },
   });
   expect(mock.mock.calls.map(([cmd]) => cmd)).toEqual(["snapshot", "prepare"]);
-  fireEvent.click(screen.getByText("Cancelar"));
+  fireEvent.click(screen.getByText("Cancel"));
   expect(mock.mock.calls.some(([cmd]) => cmd === "commit")).toBe(false);
 });
 it("identifies which other service already uses this port", async () => {
@@ -511,7 +511,7 @@ it("identifies which other service already uses this port", async () => {
     ],
   });
   render(<App />);
-  fireEvent.click(await screen.findByLabelText("Resolver API TST"));
+  fireEvent.click(await screen.findByLabelText("Resolve API TST"));
   expect(screen.getByText(/LAB \/ Redis/)).toBeTruthy();
 });
 it("does not offer to replace a matching external SSH process", async () => {
@@ -520,29 +520,29 @@ it("does not offer to replace a matching external SSH process", async () => {
     rows: [{ ...rows[0], state: "up", external: true }],
   });
   render(<App />);
-  fireEvent.click(await screen.findByLabelText("Detalhes DB LAB"));
-  expect(screen.getByText(/já existe.*4400/i)).toBeTruthy();
-  expect(screen.queryByText(/Usar porta/)).toBeNull();
+  fireEvent.click(await screen.findByLabelText("Details DB LAB"));
+  expect(screen.getByText(/already exists.*4400/i)).toBeTruthy();
+  expect(screen.queryByText(/Use port/)).toBeNull();
   expect(mock).toHaveBeenCalledTimes(1);
 });
 
 it("shows three status cards scoped to the current environment and search", async () => {
   render(<App />);
   await screen.findByText("Cache");
-  const cards = screen.getByRole("group", { name: "Resumo dos túneis" });
+  const cards = screen.getByRole("group", { name: "Tunnel overview" });
   const counts = () =>
     Array.from(cards.querySelectorAll("strong"), (n) => n.textContent);
   expect(cards.querySelectorAll("button")).toHaveLength(3);
   expect(counts()).toEqual(["0", "2", "1"]);
-  expect(screen.getAllByText("Conflitos")).toHaveLength(1);
-  fireEvent.click(screen.getByText("Conflitos"));
+  expect(screen.getAllByText("Conflicts")).toHaveLength(1);
+  fireEvent.click(screen.getByText("Conflicts"));
   expect(screen.queryByText("Cache")).toBeNull();
   expect(counts()).toEqual(["0", "2", "1"]);
-  fireEvent.click(screen.getByText("Conflitos"));
+  fireEvent.click(screen.getByText("Conflicts"));
   fireEvent.click(screen.getByTitle("LAB"));
   expect(counts()).toEqual(["0", "2", "0"]);
   fireEvent.change(
-    screen.getByLabelText("Pesquisar por serviço, grupo ou porta"),
+    screen.getByLabelText("Search by service, group or port"),
     { target: { value: "Cache" } },
   );
   expect(counts()).toEqual(["0", "1", "0"]);
@@ -551,17 +551,16 @@ it("shows three status cards scoped to the current environment and search", asyn
 it("toggles the glass decoration without losing the filtered list", async () => {
   const { container } = render(<App />);
   await screen.findByText("Cache");
-  fireEvent.click(screen.getByText("Inativos"));
+  fireEvent.click(screen.getByRole("button", { name: /^Inactive\s*\d/ }));
   expect(container.querySelectorAll(".status-card .liquid-wave")).toHaveLength(
     3,
   );
-  fireEvent.click(screen.getByLabelText("Aparência"));
+  fireEvent.click(screen.getByLabelText("Appearance"));
   fireEvent.click(screen.getByText("Liquid Glass"));
   expect(container.querySelector(".liquid-wave")).toBeNull();
   expect(
     screen
-      .getByText("Inativos")
-      .closest("button")
+      .getByRole("button", { name: /^Inactive\s*\d/ })
       ?.getAttribute("aria-pressed"),
   ).toBe("true");
   fireEvent.click(screen.getByText("Liquid Glass"));
@@ -575,11 +574,11 @@ it("offers midnight, blue and light themes without overwriting the profile", asy
   await screen.findByText("Cache");
   const root = container.querySelector(".workspace")!;
   expect(root.classList.contains("midnight")).toBe(true);
-  fireEvent.click(screen.getByLabelText("Aparência"));
+  fireEvent.click(screen.getByLabelText("Appearance"));
   for (const [name, theme] of [
-    ["Claro", "light"],
-    ["Azul", "blue"],
-    ["Meia-noite", "midnight"],
+    ["Light", "light"],
+    ["Blue", "blue"],
+    ["Midnight", "midnight"],
   ]) {
     const select = screen.getByRole("button", { name });
     fireEvent.click(select);
@@ -592,15 +591,15 @@ it("offers midnight, blue and light themes without overwriting the profile", asy
 it("offers the SSH guide from the first tour without saving settings", async () => {
   localStorage.clear();
   render(<App />);
-  fireEvent.click(await screen.findByText("Abrir guia rápido"));
-  expect(screen.queryByText("Saltar tour")).toBeNull();
-  fireEvent.click(screen.getByText("Configurar SSH"));
-  expect(screen.getByText("ssh salto-lab")).toBeTruthy();
+  fireEvent.click(await screen.findByText("Open quick guide"));
+  expect(screen.queryByText("Skip tour")).toBeNull();
+  fireEvent.click(screen.getByText("Set up SSH"));
+  expect(screen.getByText("ssh lab-jump")).toBeTruthy();
   expect(mock).toHaveBeenCalledTimes(1);
   mock.mockResolvedValueOnce({ ok: true, ssh_host: "", jump_hosts: {} });
-  fireEvent.click(screen.getByText("Abrir configuração SSH"));
+  fireEvent.click(screen.getByText("Open SSH settings"));
   expect(
-    ((await screen.findByLabelText("Servidor SSH")) as HTMLInputElement).value,
+    ((await screen.findByLabelText("SSH server")) as HTMLInputElement).value,
   ).toBe("");
   expect(mock.mock.calls.map(([cmd]) => cmd)).toEqual(["snapshot", "tools"]);
 });
@@ -609,19 +608,19 @@ it("keeps the active group and personal destination when starting a guided tunne
   render(<App />);
   await screen.findByText("Cache");
   fireEvent.click(screen.getByTitle("LAB"));
-  fireEvent.click(screen.getByLabelText("Ajuda e tour"));
-  fireEvent.click(screen.getByText("Criar um túnel"));
+  fireEvent.click(screen.getByLabelText("Help and tour"));
+  fireEvent.click(screen.getByText("Create a tunnel"));
   expect(screen.getByText("localhost:8080")).toBeTruthy();
-  fireEvent.click(screen.getByText("Abrir novo túnel"));
-  expect((screen.getByLabelText("Grupo") as HTMLInputElement).value).toBe(
+  fireEvent.click(screen.getByText("Open new tunnel"));
+  expect((screen.getByLabelText("Group") as HTMLInputElement).value).toBe(
     "LAB",
   );
   expect(
-    (screen.getByLabelText("Ficheiro de destino") as HTMLSelectElement).value,
+    (screen.getByLabelText("Destination file") as HTMLSelectElement).value,
   ).toBe("local");
-  const service = screen.getByLabelText("Serviço") as HTMLInputElement;
+  const service = screen.getByLabelText("Service") as HTMLInputElement;
   fireEvent.change(service, { target: { value: "Rascunho" } });
-  fireEvent.click(screen.getByText("Como preencher estes campos?"));
+  fireEvent.click(screen.getByText("How do I fill in these fields?"));
   expect(screen.getByText("localhost:8080")).toBeTruthy();
   expect(service.value).toBe("Rascunho");
   expect(mock.mock.calls.map(([cmd]) => cmd)).toEqual(["snapshot"]);
@@ -630,19 +629,19 @@ it("keeps the active group and personal destination when starting a guided tunne
 it("distinguishes selecting a CSV from replacing data with JSON", async () => {
   render(<App />);
   await screen.findByText("Cache");
-  fireEvent.click(screen.getByLabelText("Ajuda e tour"));
-  fireEvent.click(screen.getByText("Importar um JSON"));
-  expect(screen.getByText(/substitui todas as linhas/i)).toBeTruthy();
-  fireEvent.click(screen.getByText("Abrir importação JSON"));
+  fireEvent.click(screen.getByLabelText("Help and tour"));
+  fireEvent.click(screen.getByText("Import JSON data"));
+  expect(screen.getByText(/replaces all rows/i)).toBeTruthy();
+  fireEvent.click(screen.getByText("Open JSON import"));
   expect(
-    (screen.getByLabelText("Colar JSON") as HTMLTextAreaElement).value,
+    (screen.getByLabelText("Paste JSON") as HTMLTextAreaElement).value,
   ).toBe("");
-  fireEvent.click(screen.getByText("Cancelar"));
-  fireEvent.click(screen.getByLabelText("Ajuda e tour"));
-  fireEvent.click(screen.getByText("Abrir um CSV"));
+  fireEvent.click(screen.getByText("Cancel"));
+  fireEvent.click(screen.getByLabelText("Help and tour"));
+  fireEvent.click(screen.getByText("Open a CSV"));
   expect(screen.getByText("LAB;API;8080;api.test;80")).toBeTruthy();
   expect(mock).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByText("Escolher ficheiro CSV"));
+  fireEvent.click(screen.getByText("Choose CSV file"));
   await waitFor(() =>
     expect(mock).toHaveBeenCalledWith("select_source", { kind: "csv" }),
   );
@@ -655,35 +654,35 @@ it("distinguishes selecting a CSV from replacing data with JSON", async () => {
 it("keeps the help readable without a profile and offers setup", async () => {
   mock.mockResolvedValue({ ok: false, error: "missing" });
   render(<App />);
-  await screen.findByText("Criar configuração");
-  fireEvent.click(screen.getByLabelText("Ajuda e tour"));
-  fireEvent.click(screen.getByText("Criar um túnel"));
+  await screen.findByText("Create configuration");
+  fireEvent.click(screen.getByLabelText("Help and tour"));
+  fireEvent.click(screen.getByText("Create a tunnel"));
   expect(screen.getByText("localhost:8080")).toBeTruthy();
-  expect(screen.queryByText("Abrir novo túnel")).toBeNull();
-  fireEvent.click(screen.getByText("Criar configuração vazia"));
-  expect(screen.getByText("Criar CSV")).toBeTruthy();
+  expect(screen.queryByText("Open new tunnel")).toBeNull();
+  fireEvent.click(screen.getByText("Create empty configuration"));
+  expect(screen.getByText("Create CSV")).toBeTruthy();
   expect(mock).toHaveBeenCalledTimes(1);
 });
 
 it("labels both ends of a tunnel in plain language and uses a plug to connect", async () => {
   render(<App />);
   fireEvent.click(await screen.findByText("DB"));
-  expect(screen.getByText("Endereço local")).toBeTruthy();
-  expect(screen.getByText("Destino remoto")).toBeTruthy();
+  expect(screen.getByText("Local address")).toBeTruthy();
+  expect(screen.getByText("Remote destination")).toBeTruthy();
   expect(screen.getByText("127.0.0.1:4400")).toBeTruthy();
   expect(screen.getByText("db.test:22")).toBeTruthy();
-  fireEvent.click(screen.getByText("Cancelar"));
+  fireEvent.click(screen.getByText("Cancel"));
   expect(
-    screen.getByLabelText("Ligar DB LAB").querySelector("svg.lucide-plug"),
+    screen.getByLabelText("Connect DB LAB").querySelector("svg.lucide-plug"),
   ).toBeTruthy();
 });
 
 it("can clear the first selection without starting a tunnel", async () => {
   render(<App />);
-  fireEvent.click(await screen.findByLabelText("Selecionar visíveis"));
-  expect(screen.getByText("Ligar selecionados")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Limpar seleção" }));
-  expect(screen.queryByText("Ligar selecionados")).toBeNull();
+  fireEvent.click(await screen.findByLabelText("Select visible rows"));
+  expect(screen.getByText("Connect selected")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+  expect(screen.queryByText("Connect selected")).toBeNull();
   expect(mock).toHaveBeenCalledTimes(1);
 });
 
@@ -709,12 +708,12 @@ it("offers addresses for inactive and confirmed active services and copies host 
     ],
   });
   render(<App />);
-  fireEvent.click(await screen.findByLabelText("Endereço de DB LAB"));
-  expect(screen.getAllByLabelText(/^Endereço de /)).toHaveLength(2);
-  expect(screen.queryByText("Abrir no navegador")).toBeNull();
+  fireEvent.click(await screen.findByLabelText("Address for DB LAB"));
+  expect(screen.getAllByLabelText(/^Address for /)).toHaveLength(2);
+  expect(screen.queryByText("Open in browser")).toBeNull();
   expect(screen.getByText("127.0.0.1:4400")).toBeTruthy();
-  fireEvent.click(screen.getByText("Copiar endereço"));
-  await screen.findByText("Endereço copiado");
+  fireEvent.click(screen.getByText("Copy address"));
+  await screen.findByText("Address copied");
   expect(writeText).toHaveBeenCalledWith("127.0.0.1:4400");
   expect(mock.mock.calls.map(([cmd]) => cmd)).toEqual(["snapshot"]);
   Reflect.deleteProperty(navigator, "clipboard");
@@ -729,27 +728,27 @@ it("previews a local URL with a path and only opens it on explicit request", asy
     ],
   });
   render(<App />);
-  fireEvent.click(await screen.findByLabelText("Endereço de DB LAB"));
+  fireEvent.click(await screen.findByLabelText("Address for DB LAB"));
   fireEvent.click(screen.getByText("HTTPS"));
-  const path = screen.getByLabelText("Caminho");
+  const path = screen.getByLabelText("Path");
   fireEvent.change(path, { target: { value: "//external.test" } });
   expect(
     (
       screen
-        .getByText("Abrir no navegador")
+        .getByText("Open in browser")
         .closest("button") as HTMLButtonElement
     ).disabled,
   ).toBe(true);
   expect(
-    (screen.getByText("Copiar URL").closest("button") as HTMLButtonElement)
+    (screen.getByText("Copy URL").closest("button") as HTMLButtonElement)
       .disabled,
   ).toBe(true);
   fireEvent.change(path, { target: { value: "/index.html" } });
   expect(screen.getByText("https://127.0.0.1:4400/index.html")).toBeTruthy();
   expect(mock).toHaveBeenCalledTimes(1);
   mock.mockResolvedValueOnce({ ok: true });
-  fireEvent.click(screen.getByText("Abrir no navegador"));
-  await screen.findByText("Pedido enviado ao navegador");
+  fireEvent.click(screen.getByText("Open in browser"));
+  await screen.findByText("Sent to browser");
   expect(mock).toHaveBeenCalledWith("open_tunnel", {
     revision: "r",
     target: { group: "LAB", service: "DB" },
@@ -757,19 +756,19 @@ it("previews a local URL with a path and only opens it on explicit request", asy
     scheme: "https",
     path: "/index.html",
   });
-  fireEvent.click(screen.getByText("Fechar"));
-  fireEvent.click(screen.getByLabelText("Endereço de DB LAB"));
+  fireEvent.click(screen.getByText("Close"));
+  fireEvent.click(screen.getByLabelText("Address for DB LAB"));
   expect(screen.getByText("https://127.0.0.1:4400/index.html")).toBeTruthy();
-  fireEvent.click(screen.getByText("Fechar"));
-  fireEvent.click(screen.getByLabelText("Endereço de Cache LAB"));
-  expect(screen.queryByText("Abrir no navegador")).toBeNull();
+  fireEvent.click(screen.getByText("Close"));
+  fireEvent.click(screen.getByLabelText("Address for Cache LAB"));
+  expect(screen.queryByText("Open in browser")).toBeNull();
   expect(mock).toHaveBeenCalledTimes(2);
 });
 
 it("disables local URLs if the tunnel is replaced while viewing the address", async () => {
   mock.mockResolvedValue({ ...snapshot, rows: [connected] });
   render(<App />);
-  fireEvent.click(await screen.findByLabelText("Endereço de DB LAB"));
+  fireEvent.click(await screen.findByLabelText("Address for DB LAB"));
   fireEvent.click(screen.getByText("HTTP"));
   expect(screen.getByText("http://127.0.0.1:4400/")).toBeTruthy();
   mock.mockResolvedValue({
@@ -777,8 +776,8 @@ it("disables local URLs if the tunnel is replaced while viewing the address", as
     rows: [{ ...connected, instance: "changed" }],
   });
   fireEvent(window, new Event("focus"));
-  await screen.findByText(/ligação mudou/i);
-  expect(screen.queryByText("Abrir no navegador")).toBeNull();
+  await screen.findByText(/connection changed/i);
+  expect(screen.queryByText("Open in browser")).toBeNull();
   expect(mock.mock.calls.every(([cmd]) => cmd === "snapshot")).toBe(true);
 });
 
@@ -795,8 +794,8 @@ it("tracks starts and stops in assisted mode without a manual refresh", async ()
     await act(async () => {
       render(<App />);
     });
-    expect(screen.getByText("Modo assistido")).toBeTruthy();
-    expect(screen.getByLabelText("Ligar DB LAB")).toBeTruthy();
+    expect(screen.getByText("Assisted mode")).toBeTruthy();
+    expect(screen.getByLabelText("Connect DB LAB")).toBeTruthy();
     mock.mockResolvedValue({
       ...assisted,
       rows: [connected, rows[1], rows[2]],
@@ -804,12 +803,12 @@ it("tracks starts and stops in assisted mode without a manual refresh", async ()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
-    expect(screen.getByLabelText("Desligar DB LAB")).toBeTruthy();
+    expect(screen.getByLabelText("Disconnect DB LAB")).toBeTruthy();
     mock.mockResolvedValue(assisted);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
-    expect(screen.getByLabelText("Ligar DB LAB")).toBeTruthy();
+    expect(screen.getByLabelText("Connect DB LAB")).toBeTruthy();
     expect(mock.mock.calls.map(([cmd]) => cmd)).toEqual([
       "snapshot",
       "snapshot",
@@ -840,14 +839,14 @@ it("copies the local HTTP URL or just the port without opening or starting a ser
   try {
     render(<App />);
     fireEvent.click(
-      await screen.findByLabelText("Copiar URL http://localhost:4401"),
+      await screen.findByLabelText("Copy URL http://localhost:4401"),
     );
-    await screen.findByText("URL copiada. http://localhost:4401");
-    fireEvent.click(screen.getByLabelText("Copiar porta 4400"));
-    await screen.findByText("Porta 4400 copiada");
-    fireEvent.click(screen.getByLabelText("Copiar URL http://localhost:4400"));
-    await screen.findByText("URL copiada. http://localhost:4400");
-    expect(screen.getAllByLabelText(/^Copiar URL http/)).toHaveLength(2);
+    await screen.findByText("URL copied. http://localhost:4401");
+    fireEvent.click(screen.getByLabelText("Copy port 4400"));
+    await screen.findByText("Port 4400 copied");
+    fireEvent.click(screen.getByLabelText("Copy URL http://localhost:4400"));
+    await screen.findByText("URL copied. http://localhost:4400");
+    expect(screen.getAllByLabelText(/^Copy URL http/)).toHaveLength(2);
     expect(writeText.mock.calls).toEqual([
       ["http://localhost:4401"],
       ["4400"],
@@ -867,18 +866,18 @@ it("offers format selection for a stopped service and never opens or connects it
   });
   try {
     render(<App />);
-    fireEvent.click(await screen.findByLabelText("Endereço de Cache LAB"));
-    expect(screen.getByText(/Túnel inativo/)).toBeTruthy();
+    fireEvent.click(await screen.findByLabelText("Address for Cache LAB"));
+    expect(screen.getByText(/Tunnel inactive/)).toBeTruthy();
     fireEvent.click(screen.getByText("HTTP"));
-    fireEvent.change(screen.getByLabelText("Caminho"), {
+    fireEvent.change(screen.getByLabelText("Path"), {
       target: { value: "/index.html" },
     });
-    expect(screen.queryByText("Abrir no navegador")).toBeNull();
-    fireEvent.click(screen.getByText("Copiar URL"));
-    await screen.findByText("URL copiada");
+    expect(screen.queryByText("Open in browser")).toBeNull();
+    fireEvent.click(screen.getByText("Copy URL"));
+    await screen.findByText("URL copied");
     expect(writeText).toHaveBeenCalledWith("http://127.0.0.1:4401/index.html");
     expect(mock.mock.calls.map(([cmd]) => cmd)).toEqual(["snapshot"]);
-    expect(screen.queryByLabelText("Endereço de API TST")).toBeNull();
+    expect(screen.queryByLabelText("Address for API TST")).toBeNull();
   } finally {
     Reflect.deleteProperty(navigator, "clipboard");
   }
@@ -896,13 +895,13 @@ it("offers detected aliases and opt-in agent use for review", async () => {
     agent_status: "ready",
   });
   fireEvent.keyDown(window, { ctrlKey: true, key: "," });
-  fireEvent.click(await screen.findByText("Usar lab"));
+  fireEvent.click(await screen.findByText("Use lab"));
   expect(
-    (screen.getByLabelText("Servidor SSH") as HTMLInputElement).value,
+    (screen.getByLabelText("SSH server") as HTMLInputElement).value,
   ).toBe("lab");
-  fireEvent.click(screen.getByLabelText("Usar agente SSH"));
+  fireEvent.click(screen.getByLabelText("Use SSH agent"));
   mock.mockResolvedValueOnce({ ok: true, changes: ["Agente SSH"], token: "t" });
-  fireEvent.click(screen.getByText("Rever alterações"));
+  fireEvent.click(screen.getByText("Review changes"));
   expect(mock.mock.calls.at(-1)?.[1]).toMatchObject({
     payload: { ssh_host: "lab", ssh_agent: true },
   });
@@ -913,18 +912,18 @@ it.each([true, false])(
   async (fresh) => {
     render(<App />);
     await screen.findByText("Cache");
-    fireEvent.click(screen.getByLabelText("Gestão"));
+    fireEvent.click(screen.getByLabelText("Management"));
     const file = new File(["LAB;api;8080;api.test;80"], "demo.csv");
     mock.mockResolvedValueOnce({
       ok: true,
       file: "demo.local.csv",
       token: fresh ? "one" : null,
-      changes: fresh ? ["Adicionar LAB / api"] : [],
+      changes: fresh ? ["Add LAB / api"] : [],
       preserved: 3,
       existing: 1,
       conflicts: ["LAB / other · porta ocupada"],
     });
-    fireEvent.change(screen.getByLabelText("Ficheiro de atualização"), {
+    fireEvent.change(screen.getByLabelText("Update file"), {
       target: { files: [file] },
     });
     await screen.findByText("LAB / other · porta ocupada");
@@ -938,15 +937,49 @@ it.each([true, false])(
     ]);
     expect(mock.mock.calls.some(([k]) => k === "commit")).toBe(false);
     if (!fresh) {
-      expect(screen.queryByText("Aplicar atualização")).toBeNull();
+      expect(screen.queryByText("Apply update")).toBeNull();
       return;
     }
     mock.mockResolvedValueOnce(snapshot);
     fireEvent.click(
-      screen.getByRole("button", { name: "Aplicar atualização" }),
+      screen.getByRole("button", { name: "Apply update" }),
     );
     await waitFor(() =>
       expect(mock).toHaveBeenCalledWith("commit", { token: "one" }),
     );
   },
 );
+
+it("reviews MCP permissions independently by environment", async () => {
+  render(<App />);
+  await screen.findByText("Cache");
+  fireEvent.click(screen.getByLabelText("Management"));
+  fireEvent.click(screen.getByText("MCP permissions"));
+  fireEvent.change(screen.getByLabelText("LAB"), { target: { value: "operate" } });
+  fireEvent.change(screen.getByLabelText("TST"), { target: { value: "off" } });
+  mock.mockResolvedValueOnce({ ok: true, token: "m", changes: ["MCP permissions"] });
+  fireEvent.click(screen.getByText("Review changes"));
+  expect(mock.mock.calls.at(-1)?.[1]).toMatchObject({
+    kind: "settings", payload: { mcp_access: { LAB: "operate", TST: "off" } },
+  });
+});
+
+it("switches language live, preserves services and restores a manual choice", async () => {
+  const view = render(<App />);
+  await screen.findByText("Cache");
+  fireEvent.click(screen.getByLabelText("Appearance"));
+  fireEvent.change(screen.getByLabelText("Language"), { target: { value: "pt-BR" } });
+  expect(screen.getByText("Túneis")).toBeTruthy();
+  expect(screen.getByText("Cache")).toBeTruthy();
+  expect(document.documentElement.lang).toBe("pt-BR");
+  view.unmount();
+  render(<App />);
+  await screen.findByText("Cache");
+  fireEvent.click(screen.getByLabelText("Aparência"));
+  fireEvent.change(screen.getByLabelText("Idioma"), { target: { value: "pt-PT" } });
+  expect(screen.getByText("Gestão")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Idioma"), { target: { value: "es-ES" } });
+  expect(screen.getByText("Túneles")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Idioma"), { target: { value: "auto" } });
+  expect(screen.getByText("Tunnels")).toBeTruthy();
+});

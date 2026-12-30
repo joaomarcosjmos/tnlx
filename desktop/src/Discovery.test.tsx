@@ -33,7 +33,7 @@ it("offers the signed catalog and only configures on explicit selection", async 
     />
   );
   const button = await screen.findByRole("button", {
-    name: /Configurar e adicionar 1 túnel/,
+    name: /Set up and add 1 tunnel/,
   });
   expect(request).toHaveBeenCalledTimes(1);
   expect(screen.getByText("a".repeat(64))).toBeTruthy();

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import React, { useEffect, useRef } from "react";
 import type { Target, Operation, Result, Tunnel, Checks } from "./engine";
 import { LocalAddress, type AddressFormat } from "./LocalAddress";
@@ -68,11 +69,11 @@ export function Dialog({
       <div id="buttons" className="row">
         {back && (
           <button className="action back" onClick={back}>
-            Voltar à gestão
+            {t("Back to management")}
           </button>
         )}
         <button id="cancel" className="action" onClick={close}>
-          {action ? "Cancelar" : "Fechar"}
+          {action ? t("Cancel") : t("Close")}
         </button>
         {action && (
           <button className="metal" disabled={disabled} onClick={onAction}>
@@ -113,11 +114,9 @@ export function TunnelActions({
 }) {
   if (panel.type === "source")
     return (
-      <Dialog title="Origem da configuração" close={close}>
+      <Dialog title={t("Configuration source")} close={close}>
         <p>
-          As escolhas aplicam-se apenas a esta sessão. Escolher um CSV mantém o
-          perfil SSH atual. A pasta de perfil usa app_config.json e o CSV
-          configurado ou tuneis.csv.
+          {t("Your choice applies to this session. Choosing a CSV keeps your SSH profile. A profile folder uses app_config.json and the configured CSV or tuneis.csv.")}
         </p>
         <div className="sourceActions">
           <button
@@ -125,14 +124,14 @@ export function TunnelActions({
             disabled={busy}
             onClick={() => select("csv")}
           >
-            Escolher CSV
+            {t("Choose CSV")}
           </button>
           <button
             className="action"
             disabled={busy}
             onClick={() => select("profile")}
           >
-            Escolher perfil
+            {t("Choose profile")}
           </button>
         </div>
       </Dialog>
@@ -140,53 +139,52 @@ export function TunnelActions({
   if (panel.type === "activity")
     return (
       <Dialog
-        title="Atividade da sessão"
+        title={t("Session activity")}
         close={close}
-        action={events.length ? "Limpar histórico" : undefined}
+        action={events.length ? t("Clear history") : undefined}
         onAction={clear}
       >
         {!events.length
-          ? "Sem atividade nesta sessão."
+          ? t("No activity this session.")
           : events.map((e, i) => <div key={i}>{e}</div>)}
       </Dialog>
     );
   if (panel.type === "exit")
     return (
       <Dialog
-        title="Sair do TN-LX Desktop?"
+        title={t("Exit TN-LX Desktop?")}
         close={close}
-        action="Sair"
+        action={t("Exit")}
         onAction={exit}
         disabled={busy}
       >
         <p>
           {revision
             ? rows.filter((r) => r.state === "up").length +
-              " ligações ativas na última leitura."
-            : "Estado das ligações indisponível."}{" "}
-          Fechar a janela mantém os túneis em execução.
+              t(" active connections at last check.")
+            : t("Connection status unavailable.")}{" "}
+          {t("Closing the window keeps tunnels running.")}
         </p>
       </Dialog>
     );
   if (panel.type === "diagnostics") {
     const names = {
-      binary: "Cliente OpenSSH",
-      host: "Servidor SSH configurado",
-      identity: "Ficheiro de identidade",
-      ports: "Portas distintas",
-      csv: "Linhas do catálogo",
+      binary: t("OpenSSH client"),
+      host: t("SSH server configured"),
+      identity: t("Identity file"),
+      ports: t("Unique ports"),
+      csv: t("Catalog rows"),
     };
     return (
-      <Dialog title="Diagnóstico local" close={close}>
+      <Dialog title={t("Local diagnostics")} close={close}>
         <p>
-          Estas verificações não iniciam sessões SSH. Use o detalhe de um
-          serviço para testar a porta TCP.
+          {t("These checks run locally. Open service details to test a TCP port.")}
         </p>
         {(Object.keys(names) as (keyof Checks)[]).map((k) => (
           <div className="row" key={k}>
             {names[k]}
             <span className={!panel.checks[k] ? "warning" : ""}>
-              {panel.checks[k] ? "OK" : "Verificar"}
+              {panel.checks[k] ? "OK" : t("Check")}
             </span>
           </div>
         ))}
@@ -207,7 +205,7 @@ export function TunnelActions({
           canCopyAddress(r),
       );
     return (
-      <Dialog title="Endereço local" close={close}>
+      <Dialog title={t("Local address")} close={close}>
         {valid ? (
           <LocalAddress
             row={row}
@@ -218,7 +216,7 @@ export function TunnelActions({
           />
         ) : (
           <p role="alert">
-            A ligação mudou. Fecha esta janela e verifica o estado do túnel.
+            {t("Connection changed. Close this window and check tunnel status.")}
           </p>
         )}
       </Dialog>
@@ -240,53 +238,52 @@ export function TunnelActions({
         title={r.group + " / " + r.service}
         close={close}
         action={
-          ["up", "down"].includes(status) ? "Testar porta TCP" : undefined
+          ["up", "down"].includes(status) ? t("Test TCP port") : undefined
         }
         disabled={busy || !revision}
         onAction={() => run("check", revision, [r])}
       >
         <p>
           {current?.external
-            ? "Externo"
+            ? t("External")
             : current?.starting
-              ? "A ligar"
+              ? t("Connecting")
               : current?.unverified
-                ? "Por confirmar"
-                : labels[status]}{" "}
-          ({r.origin === "local" ? "sobreposição local" : "CSV partilhado"})
+                ? t("Unconfirmed")
+                : labels()[status]}{" "}
+          ({r.origin === "local" ? t("local overlay") : t("Shared CSV")})
         </p>
         <dl className="endpoints">
-          <dt>Endereço local</dt>
+          <dt>{t("Local address")}</dt>
           <dd>127.0.0.1:{r.local_port}</dd>
-          <dt>Destino remoto</dt>
+          <dt>{t("Remote destination")}</dt>
           <dd>
             {r.remote_ip}:{r.remote_port}
           </dd>
         </dl>
         <p>
           {current?.external
-            ? `Já existe um encaminhamento SSH para este destino na porta ${r.local_port}. Podes testar a ligação aqui. Para a fechar, usa a aplicação que a iniciou.`
+            ? t("An SSH forward already exists for this destination on port {0}. You can test it here. Close it in the application that started it.", r.local_port)
             : current?.starting
-              ? "A aguardar a abertura da porta local."
+              ? t("Waiting for the local port to open.")
               : current?.unverified
-                ? "Não foi possível confirmar a escuta local."
+                ? t("Could not confirm a local listener.")
                 : status === "up"
-                  ? "Encaminhamento SSH detetado. A acessibilidade da porta é verificada separadamente."
+                  ? t("SSH forwarding detected. Port availability is checked separately.")
                   : status === "down"
-                    ? "Sem encaminhamento SSH detetado."
+                    ? t("No SSH forwarding detected.")
                     : status === "conflict"
                       ? current?.port_issue === "duplicate"
-                        ? `A porta ${r.local_port} também está configurada em ${current.port_peer}. Escolhe outra porta para este serviço.`
+                        ? t("Port {0} is also configured for {1}. Choose a different port for this service.", r.local_port, current.port_peer)
                         : current?.port_issue === "ssh"
-                          ? `A porta ${r.local_port} já está associada a outro encaminhamento SSH.`
-                          : `A porta ${r.local_port} já está em uso ou reservada pelo sistema.`
-                      : describe(status)}
+                          ? t("Port {0} is already assigned to another SSH forward.", r.local_port)
+                          : t("Port {0} is in use or reserved by the system.", r.local_port)
+                      : t(describe(status))}
         </p>
         {current && status === "conflict" && (
           <>
             <p>
-              A alteração só se aplica neste computador e mantém as ligações
-              existentes.
+              {t("This change applies only to this computer and preserves existing connections.")}
             </p>
             <button
               className="action"
@@ -294,8 +291,8 @@ export function TunnelActions({
               onClick={() => edit(current, true)}
             >
               {current.suggested_port
-                ? "Usar porta " + current.suggested_port
-                : "Escolher outra porta"}
+                ? t("Use port ") + current.suggested_port
+                : t("Choose another port")}
             </button>
           </>
         )}
@@ -303,10 +300,10 @@ export function TunnelActions({
           <button
             className="action"
             disabled={busy || !revision}
-            aria-label={"Editar " + r.service + " " + r.group}
+            aria-label={t("Edit ") + r.service + " " + r.group}
             onClick={() => edit(current)}
           >
-            Editar túnel
+            {t("Edit tunnel")}
           </button>
         )}
       </Dialog>
@@ -315,9 +312,9 @@ export function TunnelActions({
   if (panel.type === "confirm") {
     const { op, targets, hidden } = panel;
     const text =
-      (op === "up" ? "Ligar " : op === "restart" ? "Reiniciar " : "Desligar ") +
+      (op === "up" ? t("Connect ") : op === "restart" ? t("Restart ") : t("Disconnect ")) +
       targets.length +
-      (targets.length === 1 ? " túnel" : " túneis");
+      (targets.length === 1 ? t(" tunnel") : t(" tunnels"));
     const stale =
       panel.revision !== revision ||
       targets.some(
@@ -341,27 +338,26 @@ export function TunnelActions({
         disabled={busy || stale}
       >
         {stale && (
-          <p role="alert">A seleção mudou. Cancele e confirme novamente.</p>
+          <p role="alert">{t("Selection changed. Cancel and review again.")}</p>
         )}
         {targets.some((t) =>
           /(^|[^a-z])(prd|prod|production|produção)([^a-z]|$)/i.test(t.group),
         ) && (
           <p className="warning">
-            Inclui serviços de produção. Confirma o ambiente e os destinos.
+            {t("Includes production services. Check the environment and destinations.")}
           </p>
         )}
         {op === "restart" && (
           <p className="warning">
-            Recarregar a configuração e interromper temporariamente estas
-            ligações. A nova ligação pode falhar.
+            {t("Reload configuration and temporarily interrupt these connections. Reconnecting may fail.")}
           </p>
         )}
         {op !== "up" && (
-          <p>Esta ação também pode desligar túneis iniciados pela CLI.</p>
+          <p>{t("This can also disconnect tunnels started from the CLI.")}</p>
         )}
         {hidden > 0 && (
           <p className="warning">
-            {hidden} serviço(s) oculto(s) pelos filtros.
+            {hidden} {t("service(s) hidden by filters.")}
           </p>
         )}
         {targets.map((r, i) => (
@@ -370,8 +366,8 @@ export function TunnelActions({
               {r.group} / {r.service}
             </b>
             <br />
-            Porta local {r.local_port}, destino {r.remote_ip}:{r.remote_port}
-            {r.reconnecting ? ". Cancelar reconexão" : ""}
+            {t("Local port")} {r.local_port}{t(", destination")} {r.remote_ip}:{r.remote_port}
+            {r.reconnecting ? t(". Cancel reconnection") : ""}
           </div>
         ))}
       </Dialog>
@@ -391,11 +387,11 @@ export function TunnelActions({
     );
     return (
       <Dialog
-        title={panel.op === "check" ? "Teste TCP" : "Resultado por serviço"}
+        title={panel.op === "check" ? t("TCP test") : t("Results by service")}
         close={close}
         action={
           failed.length && panel.revision === revision
-            ? "Repetir falhas"
+            ? t("Retry failed")
             : undefined
         }
         disabled={busy}

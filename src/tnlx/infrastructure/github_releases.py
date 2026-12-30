@@ -2,13 +2,13 @@
 
 import json
 import re
-from urllib.request import urlopen
+from .https_io import open_https
 
 ROOT = "https://github.com/joaomarcosjmos/tnlx/releases/"
 
 
 def download(url, limit):
-    with urlopen(url, timeout=4) as response:
+    with open_https(url, timeout=4) as response:
         if not response.geturl().startswith("https://"):
             raise ValueError("https")
         data = response.read(limit + 1)

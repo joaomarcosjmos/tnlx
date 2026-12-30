@@ -243,7 +243,7 @@ def test_lifecycle_tools_preserve_csv_read_error_envelope(tmp_path):
     status = mcp_server.tunnels_status(file=str(missing))
     assert status == {
         "_exit_code": 0,
-        "_raw": f"Error: Arquivo não encontrado:\n{missing}\n[]",
+        "_raw": f"Error: File not found:\n{missing}\n[]",
     }
 
 
